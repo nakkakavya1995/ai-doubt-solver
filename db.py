@@ -6,7 +6,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
-client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=400, connectTimeoutMS=400, socketTimeoutMS=400)
+_is_local_mongo = ("localhost" in MONGO_URI or "127.0.0.1" in MONGO_URI)
+_mongo_timeout_ms = 400 if _is_local_mongo else 2500
+_mongo_socket_ms = 400 if _is_local_mongo else 5000
+client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=_mongo_timeout_ms, connectTimeoutMS=_mongo_timeout_ms, socketTimeoutMS=_mongo_socket_ms)
 raw_db = client["doubt_solver_db"]
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "doubt_solver.db")
@@ -115,6 +118,33 @@ class SafeCollection:
                 conn.commit()
         finally:
             conn.close()
+
+    def pull_from_mongo(self):
+        if not is_mongo_alive():
+            return
+        try:
+            docs = list(self.raw_col.find({}))
+            if not docs:
+                return
+            conn = get_sqlite_conn()
+            try:
+                for d in docs:
+                    doc_copy = dict(d)
+                    if "_id" in doc_copy:
+                        if "id" not in doc_copy:
+                            doc_copy["id"] = str(doc_copy["_id"])
+                        doc_copy.pop("_id", None)
+                    if "id" not in doc_copy:
+                        doc_copy["id"] = f"id-{uuid.uuid4().hex[:8]}"
+                    conn.execute(
+                        f"INSERT OR REPLACE INTO {self.table_name} (id, data) VALUES (?, ?)",
+                        (str(doc_copy["id"]), json.dumps(doc_copy, default=str))
+                    )
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception:
+            pass
 
     def _get_val(self, doc, path):
         parts = path.split(".")
@@ -248,7 +278,7 @@ class SafeCollection:
             conn.close()
         if is_mongo_alive():
             try:
-                return self.raw_col.insert_one(dict(doc))
+                return self.raw_col.insert_one(dict(d))
             except Exception:
                 pass
         return InsertResult(d["id"])
@@ -700,5 +730,7 @@ def init_db():
                 raw_db["settings"].insert_many(initial_settings)
             if raw_db["quizzes"].count_documents({}) == 0:
                 raw_db["quizzes"].insert_many(initial_quizzes)
+            for col in [users_col, subjects_col, doubts_col, notifications_col, settings_col, quizzes_col]:
+                col.pull_from_mongo()
         except Exception:
             pass

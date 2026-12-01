@@ -43,6 +43,9 @@ function showQuizTab(tabName) {
 }
 
 async function initQuizPage() {
+  if (typeof ensureUserDataSynced === "function") {
+    await ensureUserDataSynced(false);
+  }
   await Promise.allSettled([loadQuizLearnedTopics(), loadPreviousQuizzes()]);
 
   const params = new URLSearchParams(window.location.search);
@@ -164,8 +167,14 @@ async function loadPreviousQuizzes() {
   if (!tbody) return;
 
   try {
+    if (typeof ensureUserDataSynced === "function") {
+      await ensureUserDataSynced(false);
+    }
     const res = await fetch(`/api/quizzes?user_id=${state.user.id}`);
     const quizzes = await res.json();
+    if (typeof saveUserArchive === "function" && Array.isArray(quizzes)) {
+      saveUserArchive(state.user, { quizzes });
+    }
 
     if (!quizzes || quizzes.length === 0) {
       tbody.innerHTML = `
@@ -288,6 +297,9 @@ async function handleGeneratePracticeQuiz(e) {
     state.quizData = quizDoc;
     state.quizIndex = 0;
     state.quizAnswers = {};
+    if (typeof saveUserArchive === "function" && quizDoc && quizDoc.id) {
+      saveUserArchive(state.user, { quizzes: [quizDoc] });
+    }
 
     const configPanel = document.getElementById("quizConfigPanel");
     if (configPanel) configPanel.style.display = "none";
@@ -420,11 +432,17 @@ async function submitCurrentQuiz() {
 
   if (quizId) {
     try {
-      await fetch(`/api/quizzes/${quizId}/submit`, {
+      const subRes = await fetch(`/api/quizzes/${quizId}/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ answers: state.quizAnswers })
       });
+      if (subRes.ok) {
+        const updatedQuiz = await subRes.json();
+        if (typeof saveUserArchive === "function" && updatedQuiz && updatedQuiz.id) {
+          saveUserArchive(state.user, { quizzes: [updatedQuiz] });
+        }
+      }
       loadPreviousQuizzes();
       setTimeout(loadNotifications, 400);
     } catch (err) {

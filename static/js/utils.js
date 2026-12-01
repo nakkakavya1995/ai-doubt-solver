@@ -1,11 +1,22 @@
-var state = window.state = window.state || {
-  user: {
+function getInitialStoredUser() {
+  try {
+    const raw = localStorage.getItem("user");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.id) return parsed;
+    }
+  } catch (e) { }
+  return {
     id: "u-student-1",
     name: "Alex Rivera",
     email: "student@doubtsolver.com",
     role: "student",
     grade: "12th Grade"
-  },
+  };
+}
+
+var state = window.state = window.state || {
+  user: getInitialStoredUser(),
   theme: localStorage.getItem("theme") || "light",
   currentView: "dashboard",
   currentDoubt: null,
@@ -85,6 +96,11 @@ async function handleSubmitFeedback(e) {
         report_issue: reportIssue
       })
     });
+    const fbData = await res.json().catch(() => ({}));
+    if (fbData && fbData.feedback && state.currentDoubt) {
+      state.currentDoubt.feedback = fbData.feedback;
+      saveUserArchive(state.user, { doubts: [state.currentDoubt] });
+    }
     alert("Feedback submitted successfully. Thank you!");
     setTimeout(loadNotifications, 300);
   } catch (err) {
@@ -179,6 +195,168 @@ function formatLocalDateTime(ts) {
 }
 
 
+function getUserArchiveKey(user) {
+  const u = user || (window.state && window.state.user);
+  if (!u) return null;
+  const key = (u.email || u.id || "").toString().trim().toLowerCase();
+  return key ? `ds_persist_v1:${key}` : null;
+}
+
+function loadUserArchive(user) {
+  const key = getUserArchiveKey(user);
+  const empty = { user: null, pw_check: "", doubts: [], quizzes: [], chat_messages: [] };
+  if (!key) return empty;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw);
+    return {
+      user: parsed.user || null,
+      pw_check: parsed.pw_check || "",
+      doubts: Array.isArray(parsed.doubts) ? parsed.doubts : [],
+      quizzes: Array.isArray(parsed.quizzes) ? parsed.quizzes : [],
+      chat_messages: Array.isArray(parsed.chat_messages) ? parsed.chat_messages : []
+    };
+  } catch (e) {
+    return empty;
+  }
+}
+
+function _mergeItemsById(existing, incoming, isQuiz) {
+  const map = new Map();
+  (existing || []).forEach(item => {
+    if (item && item.id) map.set(String(item.id), item);
+  });
+  (incoming || []).forEach(item => {
+    if (!item || !item.id) return;
+    const id = String(item.id);
+    const prev = map.get(id);
+    if (!prev) {
+      map.set(id, item);
+    } else if (isQuiz) {
+      if (prev.status === "Completed" && item.status !== "Completed") {
+        map.set(id, prev);
+      } else {
+        map.set(id, item);
+      }
+    } else {
+      const prevFups = Array.isArray(prev.follow_ups) ? prev.follow_ups.length : 0;
+      const newFups = Array.isArray(item.follow_ups) ? item.follow_ups.length : 0;
+      const merged = Object.assign({}, prev, item);
+      if (prevFups > newFups) merged.follow_ups = prev.follow_ups;
+      if (prev.bookmarked && item.bookmarked === undefined) merged.bookmarked = true;
+      if (prev.feedback && !item.feedback) merged.feedback = prev.feedback;
+      map.set(id, merged);
+    }
+  });
+  return Array.from(map.values());
+}
+
+function _mergeMessagesById(existing, incoming) {
+  const map = new Map();
+  (existing || []).concat(incoming || []).forEach(m => {
+    if (!m) return;
+    const id = String(m.id || `${m.sender || ""}-${m.timestamp || ""}-${(m.text || "").slice(0, 20)}`);
+    if (!map.has(id)) map.set(id, m);
+  });
+  return Array.from(map.values()).sort((a, b) => String(a.timestamp || "").localeCompare(String(b.timestamp || "")));
+}
+
+function saveUserArchive(user, patch) {
+  const u = user || (window.state && window.state.user);
+  const key = getUserArchiveKey(u);
+  if (!key || !patch) return;
+  const current = loadUserArchive(u);
+  const next = {
+    user: patch.user || current.user || u,
+    pw_check: patch.pw_check || current.pw_check || "",
+    doubts: patch.replaceDoubts ? (patch.doubts || []) : _mergeItemsById(current.doubts, patch.doubts || [], false),
+    quizzes: patch.replaceQuizzes ? (patch.quizzes || []) : _mergeItemsById(current.quizzes, patch.quizzes || [], true),
+    chat_messages: patch.clearChat ? [] : (patch.replaceChat ? (patch.chat_messages || []) : _mergeMessagesById(current.chat_messages, patch.chat_messages || []))
+  };
+  try {
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch (e) { }
+}
+
+async function computeCredCheck(email, password) {
+  const raw = `${String(email || "").trim().toLowerCase()}:${String(password || "")}`;
+  try {
+    if (window.crypto && window.crypto.subtle) {
+      const buf = new TextEncoder().encode(raw);
+      const hashBuf = await window.crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch (e) { }
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fnv-${(h >>> 0).toString(16)}`;
+}
+
+async function ensureUserDataSynced(force) {
+  const u = (window.state && window.state.user) || getInitialStoredUser();
+  if (!u || !u.id) return null;
+  if (!localStorage.getItem("user")) return null;
+  if (!force && window.__userSyncPromise) {
+    return window.__userSyncPromise;
+  }
+  const runSync = async () => {
+    const archive = loadUserArchive(u);
+    try {
+      const res = await fetch("/api/user-data/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: u.id,
+          email: u.email || "",
+          user: archive.user || u,
+          doubts: archive.doubts || [],
+          quizzes: archive.quizzes || [],
+          chat_messages: archive.chat_messages || []
+        })
+      });
+      if (!res.ok) return null;
+      const synced = await res.json();
+      if (synced.user && synced.user.id) {
+        if (window.state) window.state.user = synced.user;
+        localStorage.setItem("user", JSON.stringify(synced.user));
+      }
+      saveUserArchive(synced.user || u, {
+        user: synced.user || u,
+        doubts: Array.isArray(synced.doubts) ? synced.doubts : [],
+        quizzes: Array.isArray(synced.quizzes) ? synced.quizzes : [],
+        chat_messages: Array.isArray(synced.chat_messages) ? synced.chat_messages : [],
+        replaceDoubts: true,
+        replaceQuizzes: true,
+        replaceChat: true
+      });
+      try {
+        const activeId = (synced.user && synced.user.id) || u.id;
+        if (Array.isArray(synced.doubts)) {
+          sessionStorage.setItem(`cached_dash_doubts_${activeId}`, JSON.stringify(synced.doubts));
+        }
+        if (Array.isArray(synced.chat_messages)) {
+          sessionStorage.setItem(`cached_dash_chat_${activeId}`, JSON.stringify(synced.chat_messages));
+        }
+      } catch (e) { }
+      return synced;
+    } catch (e) {
+      return null;
+    }
+  };
+  window.__userSyncPromise = runSync();
+  return window.__userSyncPromise;
+}
+
+window.getInitialStoredUser = getInitialStoredUser;
+window.getUserArchiveKey = getUserArchiveKey;
+window.loadUserArchive = loadUserArchive;
+window.saveUserArchive = saveUserArchive;
+window.computeCredCheck = computeCredCheck;
+window.ensureUserDataSynced = ensureUserDataSynced;
 window.initTheme = initTheme;
 window.toggleTheme = toggleTheme;
 window.toggleSidebar = toggleSidebar;

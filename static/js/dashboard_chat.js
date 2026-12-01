@@ -109,19 +109,33 @@ async function loadDashboardChat() {
   const user = getDashChatUser();
   const cacheKey = `cached_dash_chat_${user.id}`;
   try {
-    const cached = sessionStorage.getItem(cacheKey);
+    let cached = sessionStorage.getItem(cacheKey);
+    if (!cached && typeof loadUserArchive === "function") {
+      const archive = loadUserArchive(user);
+      if (archive && Array.isArray(archive.chat_messages) && archive.chat_messages.length > 0) {
+        cached = JSON.stringify(archive.chat_messages);
+      }
+    }
     if (cached) {
       const parsed = JSON.parse(cached);
       if (Array.isArray(parsed)) renderDashboardChat(parsed);
     }
   } catch (e) { }
 
+  if (typeof ensureUserDataSynced === "function") {
+    await ensureUserDataSynced(false);
+  }
+
   try {
-    const res = await fetch(`/api/dashboard-chat?user_id=${encodeURIComponent(user.id)}`);
+    const activeUser = getDashChatUser();
+    const res = await fetch(`/api/dashboard-chat?user_id=${encodeURIComponent(activeUser.id)}`);
     if (!res.ok) return;
     const data = await res.json();
     const msgs = Array.isArray(data.messages) ? data.messages : [];
-    sessionStorage.setItem(cacheKey, JSON.stringify(msgs));
+    sessionStorage.setItem(`cached_dash_chat_${activeUser.id}`, JSON.stringify(msgs));
+    if (typeof saveUserArchive === "function") {
+      saveUserArchive(activeUser, { chat_messages: msgs });
+    }
     if (!dashChatState.sending) {
       renderDashboardChat(msgs);
     }
@@ -168,6 +182,9 @@ async function sendDashboardChatMessage(e) {
     dashChatState.sending = false;
     if (res.ok && Array.isArray(data.messages)) {
       sessionStorage.setItem(`cached_dash_chat_${user.id}`, JSON.stringify(data.messages));
+      if (typeof saveUserArchive === "function") {
+        saveUserArchive(user, { chat_messages: data.messages });
+      }
       renderDashboardChat(data.messages);
     } else {
       dashChatState.messages.push({
@@ -202,6 +219,9 @@ async function clearDashboardChat() {
     });
   } catch (e) { }
   sessionStorage.removeItem(`cached_dash_chat_${user.id}`);
+  if (typeof saveUserArchive === "function") {
+    saveUserArchive(user, { clearChat: true });
+  }
   renderDashboardChat([]);
 }
 

@@ -170,6 +170,9 @@ async function handleAskDoubt(e) {
     }
 
     const createdDoubt = await res.json();
+    if (typeof saveUserArchive === "function" && createdDoubt && createdDoubt.id) {
+      saveUserArchive(state.user, { doubts: [createdDoubt] });
+    }
     document.getElementById("formAskDoubt").reset();
     removeSelectedFile();
     navigateTo("doubt-detail", { id: createdDoubt.id });
@@ -183,6 +186,9 @@ async function handleAskDoubt(e) {
 
 async function loadDoubtDetail(id) {
   try {
+    if (typeof ensureUserDataSynced === "function") {
+      await ensureUserDataSynced(false);
+    }
     const res = await fetch(`/api/doubts/${id}`);
     if (!res.ok) throw new Error("Doubt not found");
     const doubt = await res.json();
@@ -365,6 +371,9 @@ async function handleSendFollowUp(e) {
     });
     const data = await res.json();
     state.currentDoubt = data.doubt;
+    if (typeof saveUserArchive === "function" && data.doubt && data.doubt.id) {
+      saveUserArchive(state.user, { doubts: [data.doubt] });
+    }
     renderFollowUps(data.doubt.follow_ups || []);
     input.value = "";
   } catch (err) {
@@ -381,6 +390,9 @@ async function toggleDetailBookmark() {
     const res = await fetch(`/api/doubts/${state.currentDoubt.id}/bookmark`, { method: "POST" });
     const data = await res.json();
     state.currentDoubt.bookmarked = data.bookmarked;
+    if (typeof saveUserArchive === "function" && state.currentDoubt.id) {
+      saveUserArchive(state.user, { doubts: [state.currentDoubt] });
+    }
     const btn = document.getElementById("btnDetailBookmark");
     btn.textContent = data.bookmarked ? "★ Saved" : "☆ Save Bookmark";
     btn.textContent = data.bookmarked ? "Saved" : "Save Bookmark";
@@ -411,6 +423,9 @@ async function submitTeacherAnnotation() {
 }
 
 async function loadHistory() {
+  if (typeof ensureUserDataSynced === "function") {
+    await ensureUserDataSynced(false);
+  }
   const q = document.getElementById("historySearchInput")?.value.trim() || "";
   const subject = document.getElementById("filterSubject")?.value || "All";
   const level = document.getElementById("filterLevel")?.value || "All";
@@ -421,6 +436,9 @@ async function loadHistory() {
     const res = await fetch(url);
     const doubts = await res.json();
     state.doubts = doubts;
+    if (typeof saveUserArchive === "function" && !q && subject === "All" && level === "All" && status === "All") {
+      saveUserArchive(state.user, { doubts });
+    }
     renderDoubtsList("historyDoubtsList", doubts);
   } catch (err) {
     console.error(err);
@@ -440,10 +458,16 @@ function resetHistoryFilters() {
 }
 
 async function loadBookmarks() {
+  if (typeof ensureUserDataSynced === "function") {
+    await ensureUserDataSynced(false);
+  }
   try {
-    const res = await fetch(`/api/doubts?bookmarked=true&user_id=${state.user.id}`);
+    const res = await fetch(`/api/doubts?bookmarked=true&user_id=${state.user.id}&role=${state.user.role || 'student'}`);
     const doubts = await res.json();
     state.doubts = doubts;
+    if (typeof saveUserArchive === "function" && Array.isArray(doubts)) {
+      saveUserArchive(state.user, { doubts });
+    }
     renderDoubtsList("bookmarksList", doubts);
   } catch (err) {
     console.error(err);

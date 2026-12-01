@@ -155,20 +155,17 @@
             </div>
           </div>
           <div class="dash-chat-header-right">
-            <button type="button" id="btnDashChatClear" class="btn btn-outline btn-sm" onclick="clearDashboardChat()">New Chat</button>
+            <button type="button" id="btnDashChatClear" class="btn btn-outline btn-sm"
+              onclick="clearDashboardChat()">New Chat</button>
           </div>
         </div>
 
         <div id="dashChatMessages" class="dash-chat-messages"></div>
 
         <form class="dash-chat-form" onsubmit="sendDashboardChatMessage(event)">
-          <textarea
-            id="dashChatInput"
-            class="dash-chat-input"
-            rows="1"
+          <textarea id="dashChatInput" class="dash-chat-input" rows="1"
             placeholder="Ask a question or follow up on the conversation... (Press Enter to send)"
-            onkeydown="handleDashChatKeydown(event)"
-            oninput="autoResizeDashChatInput(this)"></textarea>
+            onkeydown="handleDashChatKeydown(event)" oninput="autoResizeDashChatInput(this)"></textarea>
           <button type="submit" id="dashChatSendBtn" class="btn btn-primary dash-chat-send-btn">Send</button>
         </form>
       </section>
@@ -349,7 +346,7 @@
     <div id="notifListContainer" class="notif-list-container"></div>
   </div>
 
-  <script src="/static/js/main.js?v=33"></script>
+  <script src="/static/js/main.js?v=34"></script>
   <script src="/static/js/dashboard_chat.js?v=2"></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {

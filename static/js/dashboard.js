@@ -17,8 +17,18 @@ async function loadDashboardData() {
       } catch (e) { }
     }
 
+    const activeUserId = (state && state.user && state.user.id) || "u-student-1";
+    const doubtsCacheKey = `cached_dash_doubts_${activeUserId}`;
+    const recsCacheKey = `cached_dash_recs_${activeUserId}`;
+
     try {
-      const cachedDoubts = sessionStorage.getItem("cached_dash_doubts");
+      let cachedDoubts = sessionStorage.getItem(doubtsCacheKey);
+      if (!cachedDoubts && typeof loadUserArchive === "function") {
+        const archive = loadUserArchive(state.user);
+        if (archive && Array.isArray(archive.doubts) && archive.doubts.length > 0) {
+          cachedDoubts = JSON.stringify(archive.doubts);
+        }
+      }
       if (cachedDoubts) {
         const doubts = JSON.parse(cachedDoubts);
         if (Array.isArray(doubts)) {
@@ -32,7 +42,7 @@ async function loadDashboardData() {
           renderDoubtsList("dashboardDoubtsList", doubts.slice(0, 5));
         }
       }
-      const cachedRecs = sessionStorage.getItem("cached_dash_recs");
+      const cachedRecs = sessionStorage.getItem(recsCacheKey);
       if (cachedRecs) {
         const recData = JSON.parse(cachedRecs);
         if (recData && recData.recommendations) {
@@ -41,12 +51,22 @@ async function loadDashboardData() {
       }
     } catch (e) { }
 
-    const doubtsPromise = fetch(`/api/doubts?user_id=${state.user.id}&role=${state.user.role}`)
+    if (typeof ensureUserDataSynced === "function") {
+      await ensureUserDataSynced(false);
+    }
+
+    const syncedUid = (state && state.user && state.user.id) || activeUserId;
+    const syncedRole = (state && state.user && state.user.role) || "student";
+
+    const doubtsPromise = fetch(`/api/doubts?user_id=${syncedUid}&role=${syncedRole}`)
       .then(r => r.json())
       .then(doubts => {
         if (Array.isArray(doubts)) {
           state.doubts = doubts;
-          sessionStorage.setItem("cached_dash_doubts", JSON.stringify(doubts));
+          sessionStorage.setItem(`cached_dash_doubts_${syncedUid}`, JSON.stringify(doubts));
+          if (typeof saveUserArchive === "function") {
+            saveUserArchive(state.user, { doubts });
+          }
           const totalEl = document.getElementById("statTotalDoubts");
           const solvedEl = document.getElementById("statSolvedDoubts");
           const bookmarkedEl = document.getElementById("statBookmarkedDoubts");
@@ -58,11 +78,11 @@ async function loadDashboardData() {
       })
       .catch(e => { });
 
-    const recsPromise = fetch(`/api/quiz/recommendations?user_id=${state.user.id}`)
+    const recsPromise = fetch(`/api/quiz/recommendations?user_id=${syncedUid}`)
       .then(r => r.json())
       .then(recData => {
         if (recData && recData.recommendations) {
-          sessionStorage.setItem("cached_dash_recs", JSON.stringify(recData));
+          sessionStorage.setItem(`cached_dash_recs_${syncedUid}`, JSON.stringify(recData));
           renderDashboardRecommendations(recData.recommendations || []);
         }
       })
@@ -524,6 +544,9 @@ function hidePracticePanel() {
 
 async function loadRecommendations() {
   try {
+    if (typeof ensureUserDataSynced === "function") {
+      await ensureUserDataSynced(false);
+    }
     const res = await fetch(`/api/quiz/recommendations?user_id=${state.user.id}`);
     const data = await res.json();
     const container = document.getElementById("recommendationsGrid");

@@ -7,6 +7,7 @@ from grok_service import get_grok_config, get_endpoint_and_model
 
 chat_bp = Blueprint("chat", __name__)
 chat_col = SafeCollection(raw_db["dashboard_chats"])
+chat_col.pull_from_mongo()
 
 def _build_fallback_reply(history, message, user_name):
     msg_lower = message.lower().strip()

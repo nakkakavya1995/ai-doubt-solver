@@ -119,22 +119,54 @@ function openForgotPassword() {
 
 async function handleUserLogin(e) {
   e.preventDefault();
-  const email = document.getElementById("loginEmail").value.trim();
+  const email = document.getElementById("loginEmail").value.trim().toLowerCase();
   const password = document.getElementById("loginPassword").value;
 
   try {
+    let data = null;
     const res = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password })
     });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Login failed");
+    if (res.ok) {
+      data = await res.json();
+    } else {
+      const archive = typeof loadUserArchive === "function" ? loadUserArchive({ email }) : null;
+      const pwHash = typeof computeCredCheck === "function" ? await computeCredCheck(email, password) : "";
+      if (archive && archive.pw_check && pwHash && archive.pw_check === pwHash) {
+        const resRestore = await fetch("/api/auth/restore-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email,
+            password,
+            user: archive.user || { email },
+            doubts: archive.doubts || [],
+            quizzes: archive.quizzes || [],
+            chat_messages: archive.chat_messages || []
+          })
+        });
+        if (resRestore.ok) {
+          data = await resRestore.json();
+        }
+      }
+      if (!data) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Login failed");
+      }
     }
-    const data = await res.json();
+
     state.user = data.user;
     localStorage.setItem("user", JSON.stringify(data.user));
+    if (data.token) localStorage.setItem("token", data.token);
+    if (typeof computeCredCheck === "function" && typeof saveUserArchive === "function") {
+      const pwHash = await computeCredCheck(email, password);
+      saveUserArchive(data.user, { user: data.user, pw_check: pwHash });
+    }
+    if (typeof ensureUserDataSynced === "function") {
+      await ensureUserDataSynced(true);
+    }
     updateUserUI();
     const modal = document.getElementById("loginModal");
     if (modal) closeModal("loginModal");
@@ -165,7 +197,19 @@ async function handleForgotPassword(e) {
 }
 
 function handleLogout() {
+  if (typeof saveUserArchive === "function" && state && state.user) {
+    const patch = { user: state.user };
+    if (Array.isArray(state.doubts) && state.doubts.length > 0) patch.doubts = state.doubts;
+    if (window.dashChatState && Array.isArray(window.dashChatState.messages) && window.dashChatState.messages.length > 0) {
+      patch.chat_messages = window.dashChatState.messages;
+    }
+    saveUserArchive(state.user, patch);
+  }
   localStorage.removeItem("user");
+  localStorage.removeItem("token");
+  try {
+    sessionStorage.clear();
+  } catch (e) { }
   window.location.href = "/login";
 }
 
@@ -247,6 +291,14 @@ async function handleUserRegister(e) {
       window.state.user = data.user;
     }
     localStorage.setItem("user", JSON.stringify(data.user));
+    if (data.token) localStorage.setItem("token", data.token);
+    if (typeof computeCredCheck === "function" && typeof saveUserArchive === "function") {
+      const pwHash = await computeCredCheck(email, password);
+      saveUserArchive(data.user, { user: data.user, pw_check: pwHash });
+    }
+    if (typeof ensureUserDataSynced === "function") {
+      await ensureUserDataSynced(true);
+    }
     alert("Account created successfully!");
     window.location.href = role === "teacher" ? "/teacher" : (role === "admin" ? "/admin" : "/");
   } catch (err) {
@@ -316,6 +368,9 @@ async function completeGoogleLogin(googleUser) {
     }
   } catch (err) { }
 
+  if (typeof ensureUserDataSynced === "function") {
+    await ensureUserDataSynced(true);
+  }
   window.location.href = userRole === "teacher" ? "/teacher" : (userRole === "admin" ? "/admin" : "/");
 }
 

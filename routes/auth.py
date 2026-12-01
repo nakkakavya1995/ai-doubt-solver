@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from datetime import datetime
 from flask import Blueprint, request, jsonify
@@ -5,6 +6,13 @@ from db import clean_doc, users_col
 from routes.helpers import trigger_desktop_notification
 
 auth_bp = Blueprint("auth", __name__)
+
+def stable_user_id_for_email(email):
+    norm = str(email or "").strip().lower()
+    if not norm:
+        return f"u-{uuid.uuid4().hex[:8]}"
+    digest = hashlib.sha256(norm.encode("utf-8")).hexdigest()[:10]
+    return f"u-{digest}"
 
 @auth_bp.route("/api/auth/google", methods=["POST"])
 def auth_google():
@@ -23,7 +31,7 @@ def auth_google():
     try:
         user = users_col.find_one({"$or": [{"email": email}, {"name": data.get("email", "").strip()}]})
         if not user:
-            user_id = f"u-{uuid.uuid4().hex[:8]}"
+            user_id = stable_user_id_for_email(email)
             user = {
                 "id": user_id,
                 "name": name,
@@ -50,7 +58,7 @@ def auth_google():
                 user.update(update_fields)
     except Exception:
         user = {
-            "id": f"u-{uuid.uuid4().hex[:8]}",
+            "id": stable_user_id_for_email(email),
             "name": name,
             "email": email,
             "role": role,
@@ -101,7 +109,7 @@ def register():
     if users_col.find_one({"email": email}):
         return jsonify({"error": "An account with this email already exists"}), 409
 
-    user_id = f"u-{uuid.uuid4().hex[:8]}"
+    user_id = stable_user_id_for_email(email)
     new_user = {
         "id": user_id,
         "name": name,
