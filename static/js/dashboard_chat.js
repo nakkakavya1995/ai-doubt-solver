@@ -15,11 +15,6 @@ function getDashChatUser() {
   return { id: "u-student-1", name: "Alex Rivera", role: "student" };
 }
 
-function formatRealtimeClock(dateObj) {
-  const d = dateObj || new Date();
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-}
-
 function formatRealtimeMsgTime(ts) {
   const dateObj = typeof parseUtcDate === "function" ? parseUtcDate(ts) : new Date(ts);
   const exact = dateObj.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -32,11 +27,7 @@ function formatRealtimeMsgTime(ts) {
   return `${exact} · ${rel}`;
 }
 
-function updateLiveClockAndTimestamps() {
-  const clockEl = document.getElementById("dashChatClockText");
-  if (clockEl) {
-    clockEl.textContent = `Live · ${formatRealtimeClock(new Date())}`;
-  }
+function updateLiveTimestamps() {
   document.querySelectorAll(".dash-chat-msg-time[data-ts]").forEach(el => {
     const ts = el.getAttribute("data-ts");
     if (ts) el.textContent = formatRealtimeMsgTime(ts);
@@ -44,9 +35,9 @@ function updateLiveClockAndTimestamps() {
 }
 
 function startDashChatClock() {
-  updateLiveClockAndTimestamps();
+  updateLiveTimestamps();
   if (dashChatState.clockTimer) clearInterval(dashChatState.clockTimer);
-  dashChatState.clockTimer = setInterval(updateLiveClockAndTimestamps, 1000);
+  dashChatState.clockTimer = setInterval(updateLiveTimestamps, 1000);
 }
 
 function formatChatBody(text) {

@@ -58,39 +58,6 @@
   flex-wrap: wrap;
 }
 
-.dash-chat-live-clock {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.4rem 0.85rem;
-  border-radius: 9999px;
-  background: var(--accent-green-bg);
-  border: 1px solid var(--accent-green-border);
-  color: var(--accent-green);
-  font-size: 0.85rem;
-  font-weight: 700;
-  font-family: var(--font-mono);
-}
-
-.dash-chat-live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent-green);
-  animation: dashChatPulse 1.5s infinite;
-}
-
-@keyframes dashChatPulse {
-  0%, 100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.4;
-    transform: scale(0.85);
-  }
-}
-
 .dash-chat-messages {
   padding: 1.5rem 1.75rem;
   min-height: 300px;
