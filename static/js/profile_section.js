@@ -34,17 +34,35 @@ function applyAvatarElement(el, photoUrl, displayName, initial, imgClass) {
   }
 }
 
-function renderDashboardProfileSection() {
-  const section = document.getElementById("dashboardProfileSection");
-  if (!section) return;
+function configureProfilePageSidebar(role) {
+  const stNav = document.getElementById("profileStudentNav");
+  const trNav = document.getElementById("profileTeacherNav");
+  const adNav = document.getElementById("profileAdminNav");
+  const backBtn = document.getElementById("btnBackToDashboard");
+  const logoLink = document.getElementById("profileLogoLink");
 
+  if (stNav) stNav.classList.toggle("hidden", role !== "student");
+  if (trNav) trNav.classList.toggle("hidden", role !== "teacher");
+  if (adNav) adNav.classList.toggle("hidden", role !== "admin");
+
+  const dashHref = role === "teacher" ? "/teacher" : (role === "admin" ? "/admin" : "/");
+  if (backBtn) backBtn.href = dashHref;
+  if (logoLink) logoLink.href = dashHref;
+}
+
+function renderDashboardProfileSection() {
   const user = getActiveProfileUser();
   const role = String(user.role || "student").toLowerCase();
   const displayName = user.name || (user.email ? user.email.split("@")[0] : "User");
   const initial = displayName ? displayName.charAt(0).toUpperCase() : "U";
 
-  applyAvatarElement(document.getElementById("profileSectionAvatar"), user.photo_url, displayName, initial, "profile-section-avatar-img");
   applyAvatarElement(document.getElementById("userAvatar"), user.photo_url, displayName, initial, "header-avatar-img");
+  configureProfilePageSidebar(role);
+
+  const section = document.getElementById("dashboardProfileSection");
+  if (!section) return;
+
+  applyAvatarElement(document.getElementById("profileSectionAvatar"), user.photo_url, displayName, initial, "profile-section-avatar-img");
 
   const removeBtn = document.getElementById("btnRemoveProfileImg");
   if (removeBtn) {
@@ -89,6 +107,22 @@ function renderDashboardProfileSection() {
   if (providerEl) {
     const isGoogle = user.auth_provider === "google" || Boolean(user.firebase_uid);
     providerEl.textContent = isGoogle ? "Google Account" : "Email & Password";
+  }
+
+  const editNameEl = document.getElementById("profileEditName");
+  const editExtraGroup = document.getElementById("profileEditExtraGroup");
+  const editExtraLabel = document.getElementById("profileEditExtraLabel");
+  const editExtraEl = document.getElementById("profileEditExtra");
+  if (editNameEl) editNameEl.value = displayName;
+  if (editExtraGroup && editExtraLabel && editExtraEl) {
+    if (role === "admin") {
+      editExtraGroup.classList.add("hidden");
+    } else {
+      editExtraGroup.classList.remove("hidden");
+      editExtraLabel.textContent = role === "teacher" ? "Assigned Subject" : "Grade / Level";
+      editExtraEl.value = role === "teacher" ? (user.subject || "") : (user.grade || "");
+      editExtraEl.placeholder = role === "teacher" ? "e.g. Mathematics" : "e.g. 12th Grade";
+    }
   }
 }
 
@@ -189,20 +223,73 @@ async function removeProfileImage() {
   await persistProfilePhoto("");
 }
 
-function focusDashboardProfile(e) {
-  const section = document.getElementById("dashboardProfileSection");
-  if (!section) return;
+async function handleSaveProfileDetails(e) {
   if (e) e.preventDefault();
-  section.scrollIntoView({ behavior: "smooth", block: "start" });
-  section.classList.add("profile-highlight");
-  setTimeout(() => section.classList.remove("profile-highlight"), 1600);
+  const nameInput = document.getElementById("profileEditName");
+  const extraInput = document.getElementById("profileEditExtra");
+  const msgEl = document.getElementById("profileSaveMsg");
+  const btn = document.getElementById("btnSaveProfileDetails");
+  if (!nameInput) return;
+
+  const newName = nameInput.value.trim();
+  if (!newName) return;
+  const newExtra = extraInput ? extraInput.value.trim() : "";
+
+  const user = getActiveProfileUser();
+  const role = String(user.role || "student").toLowerCase();
+  user.name = newName;
+  if (role === "teacher" && newExtra) user.subject = newExtra;
+  else if (role === "student" && newExtra) user.grade = newExtra;
+
+  if (window.state) window.state.user = user;
+  localStorage.setItem("user", JSON.stringify(user));
+  if (typeof saveUserArchive === "function") {
+    saveUserArchive(user, { user });
+  }
+  if (typeof updateUserUI === "function") {
+    updateUserUI();
+  }
+  renderDashboardProfileSection();
+
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch("/api/profile/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        user_id: user.id || "",
+        email: user.email || "",
+        name: newName,
+        extra: newExtra
+      })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.user) {
+        if (window.state) window.state.user = data.user;
+        localStorage.setItem("user", JSON.stringify(data.user));
+        if (typeof saveUserArchive === "function") {
+          saveUserArchive(data.user, { user: data.user });
+        }
+        if (typeof updateUserUI === "function") updateUserUI();
+        renderDashboardProfileSection();
+      }
+    }
+  } catch (err) { } finally {
+    if (btn) btn.disabled = false;
+  }
+
+  if (msgEl) {
+    msgEl.classList.remove("hidden");
+    setTimeout(() => msgEl.classList.add("hidden"), 2500);
+  }
 }
 
 window.renderDashboardProfileSection = renderDashboardProfileSection;
 window.triggerProfileImageUpload = triggerProfileImageUpload;
 window.handleProfileImageUpload = handleProfileImageUpload;
 window.removeProfileImage = removeProfileImage;
-window.focusDashboardProfile = focusDashboardProfile;
+window.handleSaveProfileDetails = handleSaveProfileDetails;
 
 document.addEventListener("DOMContentLoaded", () => {
   renderDashboardProfileSection();

@@ -1,23 +1,27 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ask a Doubt - AI Doubt Solver</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
   <link rel="stylesheet" href="/static/css/style.css?v=9">
   <link rel="stylesheet" href="/static/css/doubt.css?v=9">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
 </head>
+
 <body>
   <header class="app-header">
     <div class="header-left">
-      <button id="btnSidebarToggle" class="btn-icon hidden" title="Toggle Navigation" onclick="toggleSidebar()">☰</button>
+      <button id="btnSidebarToggle" class="btn-icon hidden" title="Toggle Navigation"
+        onclick="toggleSidebar()">☰</button>
       <a href="/" class="logo-brand">
         <div class="logo-icon">✦</div>
         <span>AI <span class="text-brand">Doubt Solver</span></span>
@@ -27,7 +31,8 @@
     <div class="header-center"></div>
 
     <div class="header-right">
-      <button id="btnSettingsModal" class="btn-icon hidden" onclick="openModal('settingsModal')" title="System Configuration">⚙</button>
+      <button id="btnSettingsModal" class="btn-icon hidden" onclick="openModal('settingsModal')"
+        title="System Configuration">⚙</button>
       <button id="btnThemeToggle" class="btn-icon" onclick="toggleTheme()" title="Switch Light/Dark Mode">☾</button>
       <button class="btn-icon" onclick="toggleNotifications()" title="Notifications">
         🔔
@@ -74,7 +79,7 @@
             <span>◎</span>
             <span>AI Study Path</span>
           </a>
-          <a id="navItemProfile" href="/#dashboardProfileSection" class="sidebar-link">
+          <a id="navItemProfile" href="/profile" class="sidebar-link">
             <span>👤</span>
             <span>Profile</span>
           </a>
@@ -91,10 +96,14 @@
       </div>
 
       <div class="input-tab-group">
-        <button type="button" class="input-tab active" data-type="text" onclick="setDoubtInputType('text')">Text Question</button>
-        <button type="button" class="input-tab" data-type="image" onclick="setDoubtInputType('image')">Image / Photo</button>
-        <button type="button" class="input-tab" data-type="document" onclick="setDoubtInputType('document')">PDF / Document</button>
-        <button type="button" class="input-tab" data-type="code" onclick="setDoubtInputType('code')">Code Debugger</button>
+        <button type="button" class="input-tab active" data-type="text" onclick="setDoubtInputType('text')">Text
+          Question</button>
+        <button type="button" class="input-tab" data-type="image" onclick="setDoubtInputType('image')">Image /
+          Photo</button>
+        <button type="button" class="input-tab" data-type="document" onclick="setDoubtInputType('document')">PDF /
+          Document</button>
+        <button type="button" class="input-tab" data-type="code" onclick="setDoubtInputType('code')">Code
+          Debugger</button>
       </div>
 
       <form id="formAskDoubt" class="card-panel doubt-form-panel" onsubmit="handleAskDoubt(event)">
@@ -113,7 +122,8 @@
 
           <div>
             <label class="form-label">Title / Problem Heading (Optional)</label>
-            <input type="text" id="doubtTitle" class="form-control" placeholder="e.g. Find limit of (sin 3x)/x without L'Hopital">
+            <input type="text" id="doubtTitle" class="form-control"
+              placeholder="e.g. Find limit of (sin 3x)/x without L'Hopital">
           </div>
         </div>
 
@@ -147,7 +157,8 @@
               <option value="sql">SQL</option>
             </select>
           </div>
-          <textarea id="codeSnippet" class="form-control font-mono doubt-code-area" rows="7" placeholder="def binary_search(arr, target):&#10;    pass"></textarea>
+          <textarea id="codeSnippet" class="form-control font-mono doubt-code-area" rows="7"
+            placeholder="def binary_search(arr, target):&#10;    pass"></textarea>
         </div>
 
         <div id="attachmentSection" class="form-group hidden">
@@ -170,7 +181,8 @@
 
         <div class="form-group">
           <label class="form-label">Question Details / Requirements</label>
-          <textarea id="doubtQuestion" class="form-control doubt-textarea-main" rows="5" placeholder="State your doubt clearly. What have you attempted and where are you getting stuck?"></textarea>
+          <textarea id="doubtQuestion" class="form-control doubt-textarea-main" rows="5"
+            placeholder="State your doubt clearly. What have you attempted and where are you getting stuck?"></textarea>
         </div>
 
         <div class="doubt-submit-row">
@@ -221,14 +233,15 @@
     <div class="notif-header-row">
       <div class="panel-title">Notifications</div>
       <div class="flex-row gap-sm">
-        <button class="btn btn-outline btn-sm" onclick="testDesktopNotification()" title="Test Desktop Notification">Test Desktop Alert</button>
+        <button class="btn btn-outline btn-sm" onclick="testDesktopNotification()"
+          title="Test Desktop Notification">Test Desktop Alert</button>
         <button class="btn btn-outline btn-sm" onclick="clearAllNotifications()">Clear All</button>
       </div>
     </div>
     <div id="notifListContainer" class="notif-list-container"></div>
   </div>
 
-  <script src="/static/js/main.js?v=35"></script>
+  <script src="/static/js/main.js?v=11"></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {
       const params = new URLSearchParams(window.location.search);
@@ -239,4 +252,5 @@
     });
   </script>
 </body>
+
 </html>

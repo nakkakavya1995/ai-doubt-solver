@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
   <link rel="stylesheet" href="/static/css/style.css?v=9">
   <link rel="stylesheet" href="/static/css/teacher.css?v=9">
-  <link rel="stylesheet" href="/static/css/profile_section.css?v=2">
+  <link rel="stylesheet" href="/static/css/profile_section.css?v=3">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
 </head>
@@ -66,7 +66,7 @@
           <a href="/teacher" class="sidebar-link active">
             <span>Teacher Dashboard</span>
           </a>
-          <a id="navItemTeacherProfile" href="#dashboardProfileSection" class="sidebar-link" onclick="focusDashboardProfile(event)">
+          <a id="navItemTeacherProfile" href="/profile" class="sidebar-link">
             <span>👤</span>
             <span>Profile</span>
           </a>
@@ -297,49 +297,6 @@
           </div>
         </div>
       </div>
-
-      <section id="dashboardProfileSection" class="card-panel profile-section-card">
-        <div class="profile-section-header">
-          <div class="profile-section-identity">
-            <div class="profile-avatar-upload-wrap" onclick="triggerProfileImageUpload()" title="Upload Profile Photo">
-              <div id="profileSectionAvatar" class="profile-section-avatar">T</div>
-              <span class="profile-avatar-edit-badge">📷</span>
-            </div>
-            <div>
-              <div class="profile-section-name-row">
-                <h2 id="profileSectionName" class="profile-section-name">Teacher</h2>
-                <span id="profileSectionRoleBadge" class="profile-section-role-badge role-teacher">Teacher</span>
-              </div>
-              <div id="profileSectionEmail" class="profile-section-email">teacher@doubtsolver.com</div>
-            </div>
-          </div>
-          <div class="profile-section-actions">
-            <input type="file" id="profileImageInput" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handleProfileImageUpload(event)">
-            <button type="button" id="btnUploadProfileImg" class="btn btn-outline btn-sm" onclick="triggerProfileImageUpload()">Upload Photo</button>
-            <button type="button" id="btnRemoveProfileImg" class="btn btn-outline btn-sm hidden" onclick="removeProfileImage()">Remove Photo</button>
-            <a href="/login" class="btn btn-outline btn-sm">Switch Account</a>
-            <button type="button" class="btn btn-primary btn-sm" onclick="handleLogout()">Sign Out</button>
-          </div>
-        </div>
-        <div class="profile-section-grid">
-          <div class="profile-info-item">
-            <div class="profile-info-label">Account ID</div>
-            <div id="profileSectionId" class="profile-info-value font-mono">-</div>
-          </div>
-          <div class="profile-info-item">
-            <div class="profile-info-label">Role</div>
-            <div id="profileSectionRoleText" class="profile-info-value">Teacher</div>
-          </div>
-          <div class="profile-info-item">
-            <div id="profileSectionExtraLabel" class="profile-info-label">Assigned Subject</div>
-            <div id="profileSectionExtraValue" class="profile-info-value">Mathematics</div>
-          </div>
-          <div class="profile-info-item">
-            <div class="profile-info-label">Sign-In Method</div>
-            <div id="profileSectionProvider" class="profile-info-value">Email & Password</div>
-          </div>
-        </div>
-      </section>
     </main>
   </div>
 
@@ -394,7 +351,7 @@
   </div>
 
   <script src="/static/js/main.js?v=35"></script>
-  <script src="/static/js/profile_section.js?v=2"></script>
+  <script src="/static/js/profile_section.js?v=3"></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {
       initTeacherDashboard();

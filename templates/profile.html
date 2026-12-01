@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile - AI Doubt Solver</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
+  <link rel="stylesheet" href="/static/css/style.css?v=9">
+  <link rel="stylesheet" href="/static/css/profile_section.css?v=3">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
+</head>
+<body class="page-profile">
+  <header class="app-header">
+    <div class="header-left">
+      <button id="btnSidebarToggle" class="btn-icon hidden" title="Toggle Navigation" onclick="toggleSidebar()">☰</button>
+      <a id="profileLogoLink" href="/" class="logo-brand">
+        <div class="logo-icon">✦</div>
+        <span>AI <span class="text-brand">Doubt Solver</span></span>
+      </a>
+    </div>
+
+    <div class="header-center"></div>
+
+    <div class="header-right">
+      <button id="btnSettingsModal" class="btn-icon hidden" onclick="openModal('settingsModal')" title="System Configuration">⚙</button>
+      <button id="btnThemeToggle" class="btn-icon" onclick="toggleTheme()" title="Switch Light/Dark Mode">☾</button>
+      <button class="btn-icon" onclick="toggleNotifications()" title="Notifications">
+        🔔
+        <span id="notifDot" class="badge-dot hidden"></span>
+      </button>
+
+      <a href="/profile" class="user-profile-badge" title="Profile Details">
+        <div id="userAvatar" class="user-avatar">U</div>
+        <div class="user-info-text">
+          <div id="userNameHeader" class="user-name-label">User</div>
+          <div id="userRoleHeader" class="user-role-label">Student</div>
+        </div>
+      </a>
+      <button class="btn-icon" onclick="handleLogout()" title="Sign Out">↪</button>
+    </div>
+  </header>
+
+  <div class="app-body">
+    <aside id="appSidebar" class="app-sidebar">
+      <div>
+        <div id="profileStudentNav" class="sidebar-nav-group">
+          <div class="sidebar-title">Learning Center</div>
+          <a href="/" class="sidebar-link">
+            <span>⊞</span>
+            <span>Dashboard</span>
+          </a>
+          <a href="/ask" class="sidebar-link highlight">
+            <span>＋</span>
+            <span>Ask AI Doubt</span>
+          </a>
+          <a href="/history" class="sidebar-link">
+            <span>◷</span>
+            <span>Doubt History</span>
+          </a>
+          <a href="/bookmarks" class="sidebar-link">
+            <span>★</span>
+            <span>Bookmarks</span>
+          </a>
+          <a href="/quiz" class="sidebar-link">
+            <span>✓</span>
+            <span>Practice & Quizzes</span>
+          </a>
+          <a href="/recommendations" class="sidebar-link">
+            <span>◎</span>
+            <span>AI Study Path</span>
+          </a>
+          <a href="/profile" class="sidebar-link active">
+            <span>👤</span>
+            <span>Profile</span>
+          </a>
+        </div>
+
+        <div id="profileTeacherNav" class="sidebar-nav-group hidden">
+          <div class="sidebar-title text-green">Educator Portal</div>
+          <a href="/teacher" class="sidebar-link">
+            <span>Teacher Dashboard</span>
+          </a>
+          <a href="/profile" class="sidebar-link active">
+            <span>👤</span>
+            <span>Profile</span>
+          </a>
+        </div>
+
+        <div id="profileAdminNav" class="sidebar-nav-group hidden">
+          <div class="sidebar-title text-purple">Administration</div>
+          <a href="/admin" class="sidebar-link">
+            <span>Admin Dashboard</span>
+          </a>
+          <a href="/profile" class="sidebar-link active">
+            <span>👤</span>
+            <span>Profile</span>
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <main class="app-main">
+      <div class="profile-page-topbar">
+        <div>
+          <h1 class="profile-page-title">Account Profile</h1>
+          <p class="profile-page-subtitle">Manage your profile photo, personal details, and account session.</p>
+        </div>
+        <a id="btnBackToDashboard" href="/" class="btn btn-outline">← Back to Dashboard</a>
+      </div>
+
+      <section id="dashboardProfileSection" class="card-panel profile-section-card profile-page-card">
+        <div class="profile-section-header">
+          <div class="profile-section-identity">
+            <div class="profile-avatar-upload-wrap" onclick="triggerProfileImageUpload()" title="Upload Profile Photo">
+              <div id="profileSectionAvatar" class="profile-section-avatar">U</div>
+              <span class="profile-avatar-edit-badge">📷</span>
+            </div>
+            <div>
+              <div class="profile-section-name-row">
+                <h2 id="profileSectionName" class="profile-section-name">User</h2>
+                <span id="profileSectionRoleBadge" class="profile-section-role-badge">Student</span>
+              </div>
+              <div id="profileSectionEmail" class="profile-section-email">student@doubtsolver.com</div>
+            </div>
+          </div>
+          <div class="profile-section-actions">
+            <input type="file" id="profileImageInput" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handleProfileImageUpload(event)">
+            <button type="button" id="btnUploadProfileImg" class="btn btn-outline btn-sm" onclick="triggerProfileImageUpload()">Upload Photo</button>
+            <button type="button" id="btnRemoveProfileImg" class="btn btn-outline btn-sm hidden" onclick="removeProfileImage()">Remove Photo</button>
+            <a href="/login" class="btn btn-outline btn-sm">Switch Account</a>
+            <button type="button" class="btn btn-primary btn-sm" onclick="handleLogout()">Sign Out</button>
+          </div>
+        </div>
+
+        <div class="profile-section-grid">
+          <div class="profile-info-item">
+            <div class="profile-info-label">Account ID</div>
+            <div id="profileSectionId" class="profile-info-value font-mono">-</div>
+          </div>
+          <div class="profile-info-item">
+            <div class="profile-info-label">Role</div>
+            <div id="profileSectionRoleText" class="profile-info-value">Student</div>
+          </div>
+          <div class="profile-info-item">
+            <div id="profileSectionExtraLabel" class="profile-info-label">Grade / Level</div>
+            <div id="profileSectionExtraValue" class="profile-info-value">-</div>
+          </div>
+          <div class="profile-info-item">
+            <div class="profile-info-label">Sign-In Method</div>
+            <div id="profileSectionProvider" class="profile-info-value">-</div>
+          </div>
+        </div>
+
+        <form class="profile-edit-form" onsubmit="handleSaveProfileDetails(event)">
+          <div class="profile-edit-title">Update Profile Information</div>
+          <div class="profile-edit-grid">
+            <div class="form-group">
+              <label for="profileEditName" class="form-label">Full Name</label>
+              <input type="text" id="profileEditName" class="form-control" placeholder="Your Full Name" required>
+            </div>
+            <div id="profileEditExtraGroup" class="form-group">
+              <label id="profileEditExtraLabel" for="profileEditExtra" class="form-label">Grade / Level</label>
+              <input type="text" id="profileEditExtra" class="form-control" placeholder="e.g. 12th Grade">
+            </div>
+          </div>
+          <div class="profile-edit-actions">
+            <span id="profileSaveMsg" class="profile-save-msg hidden">Profile saved!</span>
+            <button type="submit" id="btnSaveProfileDetails" class="btn btn-primary">Save Profile</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <div id="notifDrawer" class="notif-drawer-box">
+    <div class="notif-header-row">
+      <div class="panel-title">Notifications</div>
+      <div class="flex-row gap-sm">
+        <button class="btn btn-outline btn-sm" onclick="testDesktopNotification()" title="Test Desktop Notification">Test Desktop Alert</button>
+        <button class="btn btn-outline btn-sm" onclick="clearAllNotifications()">Clear All</button>
+      </div>
+    </div>
+    <div id="notifListContainer" class="notif-list-container"></div>
+  </div>
+
+  <script src="/static/js/main.js?v=35"></script>
+  <script src="/static/js/profile_section.js?v=3"></script>
+</body>
+</html>
