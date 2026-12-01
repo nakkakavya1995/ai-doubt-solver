@@ -10,6 +10,7 @@ from routes.study import study_bp
 from routes.teacher import teacher_bp
 from routes.admin import admin_bp
 from routes.notifications import notifications_bp
+from routes.chat import chat_bp
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "academic-doubt-solver-key")
@@ -30,6 +31,7 @@ app.register_blueprint(study_bp)
 app.register_blueprint(teacher_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(notifications_bp)
+app.register_blueprint(chat_bp)
 
 @app.route("/favicon.ico")
 def favicon():

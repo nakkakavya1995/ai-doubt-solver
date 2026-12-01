@@ -1,23 +1,28 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - AI Doubt Solver</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
   <link rel="stylesheet" href="/static/css/style.css?v=9">
   <link rel="stylesheet" href="/static/css/dashboard.css?v=9">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
+  <link rel="stylesheet" href="/static/css/dashboard_chat.css?v=1">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
 </head>
+
 <body class="page-student-dashboard">
   <header class="app-header">
     <div class="header-left">
-      <button id="btnSidebarToggle" class="btn-icon hidden" title="Toggle Navigation" onclick="toggleSidebar()">☰</button>
+      <button id="btnSidebarToggle" class="btn-icon hidden" title="Toggle Navigation"
+        onclick="toggleSidebar()">☰</button>
       <a href="/" class="logo-brand">
         <div class="logo-icon">✦</div>
         <span>AI <span class="text-brand">Doubt Solver</span></span>
@@ -27,7 +32,8 @@
     <div class="header-center"></div>
 
     <div class="header-right">
-      <button id="btnSettingsModal" class="btn-icon hidden" onclick="openModal('settingsModal')" title="System Configuration">⚙</button>
+      <button id="btnSettingsModal" class="btn-icon hidden" onclick="openModal('settingsModal')"
+        title="System Configuration">⚙</button>
       <button id="btnThemeToggle" class="btn-icon" onclick="toggleTheme()" title="Switch Light/Dark Mode">☾</button>
       <button class="btn-icon" onclick="toggleNotifications()" title="Notifications">
         🔔
@@ -63,7 +69,7 @@
             <span>Doubt History</span>
           </a>
           <a id="navItemBookmarks" href="/bookmarks" class="sidebar-link">
-            <span>🔖</span>
+            <span>★</span>
             <span>Bookmarks</span>
           </a>
           <a id="navItemQuiz" href="/quiz" class="sidebar-link">
@@ -87,7 +93,8 @@
           </div>
           <h1 class="hero-title">Welcome back, <span id="heroUserName">Alex</span>!</h1>
           <p class="hero-subtitle">
-            Have a question in Mathematics, Physics, Chemistry, or Code? Submit text, upload problem sheets, or attach PDFs for structured step-by-step guidance.
+            Have a question in Mathematics, Physics, Chemistry, or Code? Submit text, upload problem sheets, or attach
+            PDFs for structured step-by-step guidance.
           </p>
           <div class="hero-actions">
             <a href="/ask" class="btn btn-light">
@@ -122,7 +129,7 @@
         <div class="stat-card">
           <div class="stat-header">
             <span>Saved Bookmarks</span>
-            <span>🔖</span>
+            <span>★</span>
           </div>
           <div id="statBookmarkedDoubts" class="stat-value dashboard-stat-amber">0</div>
           <div class="stat-desc">Saved for revision</div>
@@ -136,6 +143,38 @@
           <div class="stat-desc">Consistent learner</div>
         </div>
       </div>
+
+      <section id="dashboardAiChatSection" class="card-panel dash-chat-panel">
+        <div class="dash-chat-header">
+          <div class="dash-chat-title-wrap">
+            <div class="dash-chat-avatar">✦</div>
+            <div>
+              <h2 class="dash-chat-title">AI Study Chat</h2>
+              <div class="dash-chat-subtitle">Ask questions and have continuous real-time conversations</div>
+            </div>
+          </div>
+          <div class="dash-chat-header-right">
+            <div class="dash-chat-live-clock" title="Real-time local clock">
+              <span class="dash-chat-live-dot"></span>
+              <span id="dashChatClockText">Live</span>
+            </div>
+            <button type="button" id="btnDashChatClear" class="btn btn-outline btn-sm" onclick="clearDashboardChat()">New Chat</button>
+          </div>
+        </div>
+
+        <div id="dashChatMessages" class="dash-chat-messages"></div>
+
+        <form class="dash-chat-form" onsubmit="sendDashboardChatMessage(event)">
+          <textarea
+            id="dashChatInput"
+            class="dash-chat-input"
+            rows="1"
+            placeholder="Ask a question or follow up on the conversation... (Press Enter to send)"
+            onkeydown="handleDashChatKeydown(event)"
+            oninput="autoResizeDashChatInput(this)"></textarea>
+          <button type="submit" id="dashChatSendBtn" class="btn btn-primary dash-chat-send-btn">Send</button>
+        </form>
+      </section>
 
       <div class="dashboard-columns">
         <div class="card-panel">
@@ -156,7 +195,8 @@
               <span>Have a Coding Doubt?</span>
             </div>
             <p class="dashboard-coding-desc">
-              Paste your algorithm or buggy code snippet. AI Doubt Solver diagnoses infinite loops, off-by-one errors, and generates corrections.
+              Paste your algorithm or buggy code snippet. AI Doubt Solver diagnoses infinite loops, off-by-one errors,
+              and generates corrections.
             </p>
             <a href="/ask?type=code" class="btn btn-primary dashboard-coding-btn">
               Launch Code Debugger →
@@ -169,13 +209,15 @@
         <div class="dashboard-section-header">
           <div>
             <div class="dashboard-badge-pill">
+              <span>🧭</span>
               <span>Adaptive Learning Engine</span>
             </div>
             <h2 class="dashboard-section-title">
               AI Study Recommendations
             </h2>
             <p class="dashboard-section-desc">
-              Curated topics, practice exercises, and learning resources personalized based on your previously solved doubts.
+              Curated topics, practice exercises, and learning resources personalized based on your previously solved
+              doubts.
             </p>
           </div>
           <a href="/recommendations" class="panel-link">
@@ -220,7 +262,8 @@
               </select>
             </div>
             <div class="flex-col flex-end">
-              <button id="btnGenerateDashboardPractice" type="button" class="btn btn-primary dashboard-btn-generate" onclick="generateDashboardPracticeQuestions(true)">
+              <button id="btnGenerateDashboardPractice" type="button" class="btn btn-primary dashboard-btn-generate"
+                onclick="generateDashboardPracticeQuestions(true)">
                 <span>⚡</span>
                 <span>Generate New Questions</span>
               </button>
@@ -233,7 +276,8 @@
             <div class="dashboard-practice-icon">📚</div>
             <div class="dashboard-practice-title">Practice Topics You Have Learned</div>
             <div class="dashboard-practice-desc">
-              Choose a topic you mastered from your doubts above to generate new practice problems with step-by-step guidance and answers.
+              Choose a topic you mastered from your doubts above to generate new practice problems with step-by-step
+              guidance and answers.
             </div>
             <button type="button" class="btn btn-primary btn-lg" onclick="generateDashboardPracticeQuestions(true)">
               <span>🎯</span>
@@ -254,7 +298,8 @@
           </div>
           <div id="modalResourceContent" class="dashboard-resource-content"></div>
           <div class="flex-end">
-            <button type="button" class="btn btn-primary" onclick="closeModal('recommendationResourceModal')">Done</button>
+            <button type="button" class="btn btn-primary"
+              onclick="closeModal('recommendationResourceModal')">Done</button>
           </div>
         </div>
       </div>
@@ -299,18 +344,21 @@
     <div class="notif-header-row">
       <div class="panel-title">Notifications</div>
       <div class="flex-row gap-sm">
-        <button class="btn btn-outline btn-sm" onclick="testDesktopNotification()" title="Test Desktop Notification">Test Desktop Alert</button>
+        <button class="btn btn-outline btn-sm" onclick="testDesktopNotification()"
+          title="Test Desktop Notification">Test Desktop Alert</button>
         <button class="btn btn-outline btn-sm" onclick="clearAllNotifications()">Clear All</button>
       </div>
     </div>
     <div id="notifListContainer" class="notif-list-container"></div>
   </div>
 
-  <script src="/static/js/main.js?v=33"></script>
+  <script src="/static/js/main.js?v=12"></script>
+  <script src="/static/js/dashboard_chat.js?v=1"></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {
       loadDashboardData();
     });
   </script>
 </body>
+
 </html>
