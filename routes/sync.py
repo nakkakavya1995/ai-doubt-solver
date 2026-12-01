@@ -21,7 +21,31 @@ def _merge_follow_ups(existing_list, incoming_list):
     merged.sort(key=lambda m: str(m.get("timestamp") or ""))
     return merged
 
-def _merge_user_records(canonical_uid, user_id, doubts, quizzes, chat_messages):
+def _merge_saved_chats(existing_sessions, incoming_sessions):
+    merged_map = {}
+    for s in (existing_sessions or []) + (incoming_sessions or []):
+        if not isinstance(s, dict) or not s.get("id"):
+            continue
+        sid = str(s["id"])
+        prev = merged_map.get(sid)
+        if not prev:
+            merged_map[sid] = dict(s)
+        else:
+            combined_msgs = _merge_follow_ups(prev.get("messages"), s.get("messages"))
+            prev_ts = str(prev.get("updated_at") or "")
+            new_ts = str(s.get("updated_at") or "")
+            merged_map[sid] = {
+                "id": sid,
+                "title": s.get("title") or prev.get("title") or "Study Conversation",
+                "messages": combined_msgs,
+                "created_at": prev.get("created_at") or s.get("created_at") or "",
+                "updated_at": new_ts if new_ts > prev_ts else prev_ts
+            }
+    result = list(merged_map.values())
+    result.sort(key=lambda x: str(x.get("updated_at") or ""), reverse=True)
+    return result
+
+def _merge_user_records(canonical_uid, user_id, doubts, quizzes, chat_messages, saved_chats=None, active_chat_id=None):
     for d in (doubts or []):
         if not isinstance(d, dict) or not d.get("id"):
             continue
@@ -71,23 +95,34 @@ def _merge_user_records(canonical_uid, user_id, doubts, quizzes, chat_messages):
                 }
             )
 
-    if chat_messages:
+    if chat_messages or saved_chats:
         chat_doc = chat_col.find_one({"user_id": canonical_uid})
         existing_msgs = chat_doc.get("messages", []) if chat_doc else []
+        existing_saved = chat_doc.get("saved_chats", []) if chat_doc else []
         merged_msgs = _merge_follow_ups(existing_msgs, chat_messages)
-        if len(merged_msgs) > len(existing_msgs):
+        merged_saved = _merge_saved_chats(existing_saved, saved_chats)
+        resolved_active_id = (chat_doc.get("active_chat_id") if chat_doc else None) or active_chat_id
+        if len(merged_msgs) > len(existing_msgs) or len(merged_saved) > len(existing_saved):
             now_ts = datetime.utcnow().isoformat() + "Z"
             if chat_doc:
                 chat_col.update_one(
                     {"user_id": canonical_uid},
-                    {"$set": {"messages": merged_msgs, "updated_at": now_ts}}
+                    {"$set": {
+                        "messages": merged_msgs,
+                        "saved_chats": merged_saved,
+                        "active_chat_id": resolved_active_id or f"s-{uuid.uuid4().hex[:8]}",
+                        "updated_at": now_ts
+                    }}
                 )
             else:
+                first_ts = merged_msgs[0].get("timestamp", now_ts) if merged_msgs else now_ts
                 chat_col.insert_one({
                     "id": f"chat-{canonical_uid}",
                     "user_id": canonical_uid,
+                    "active_chat_id": resolved_active_id or f"s-{uuid.uuid4().hex[:8]}",
                     "messages": merged_msgs,
-                    "created_at": merged_msgs[0].get("timestamp", now_ts),
+                    "saved_chats": merged_saved,
+                    "created_at": first_ts,
                     "updated_at": now_ts
                 })
 
@@ -129,13 +164,17 @@ def sync_user_data():
         user_id=user_id,
         doubts=data.get("doubts"),
         quizzes=data.get("quizzes"),
-        chat_messages=data.get("chat_messages")
+        chat_messages=data.get("chat_messages"),
+        saved_chats=data.get("saved_chats"),
+        active_chat_id=data.get("active_chat_id")
     )
 
     server_doubts = clean_doc(list(doubts_col.find({"user_id": canonical_uid}).sort("created_at", -1)))
     server_quizzes = clean_doc(list(quizzes_col.find({"user_id": canonical_uid}).sort("created_at", -1)))
     chat_doc = chat_col.find_one({"user_id": canonical_uid})
     server_chat = chat_doc.get("messages", []) if chat_doc else []
+    server_saved_chats = chat_doc.get("saved_chats", []) if chat_doc else []
+    server_active_chat_id = (chat_doc.get("active_chat_id") if chat_doc else "") or ""
 
     clean_user = clean_doc(db_user) if db_user else None
     if isinstance(clean_user, dict):
@@ -145,7 +184,9 @@ def sync_user_data():
         "user": clean_user,
         "doubts": server_doubts,
         "quizzes": server_quizzes,
-        "chat_messages": server_chat
+        "chat_messages": server_chat,
+        "saved_chats": server_saved_chats,
+        "active_chat_id": server_active_chat_id
     })
 
 @sync_bp.route("/api/auth/restore-login", methods=["POST"])
@@ -186,7 +227,9 @@ def restore_and_login():
         user_id=str(raw_user.get("id") or canonical_uid),
         doubts=data.get("doubts"),
         quizzes=data.get("quizzes"),
-        chat_messages=data.get("chat_messages")
+        chat_messages=data.get("chat_messages"),
+        saved_chats=data.get("saved_chats"),
+        active_chat_id=data.get("active_chat_id")
     )
 
     clean_user = clean_doc(user)

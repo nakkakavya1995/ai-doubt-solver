@@ -1,5 +1,8 @@
 var dashChatState = {
+  activeChatId: "",
   messages: [],
+  savedChats: [],
+  drawerOpen: false,
   sending: false,
   clockTimer: null
 };
@@ -46,11 +49,66 @@ function formatChatBody(text) {
   return escaped.replace(/\n/g, "<br>");
 }
 
+function updateSavedChatsButton() {
+  const btn = document.getElementById("btnDashChatSaved");
+  if (!btn) return;
+  const count = Array.isArray(dashChatState.savedChats) ? dashChatState.savedChats.length : 0;
+  btn.textContent = count > 0 ? `Saved Chats (${count})` : "Saved Chats";
+}
+
+function renderSavedChatsDrawer() {
+  const drawer = document.getElementById("dashChatSavedDrawer");
+  if (!drawer) return;
+  updateSavedChatsButton();
+
+  if (!dashChatState.drawerOpen) {
+    drawer.classList.add("hidden");
+    return;
+  }
+
+  drawer.classList.remove("hidden");
+  const sessions = Array.isArray(dashChatState.savedChats) ? dashChatState.savedChats : [];
+
+  if (sessions.length === 0) {
+    drawer.innerHTML = `<div class="dash-chat-saved-empty">No saved chats yet. Ask a question in AI Study Chat and your conversations will be saved here automatically for later use.</div>`;
+    return;
+  }
+
+  drawer.innerHTML = `
+    <div class="dash-chat-saved-header">
+      <span>Stored Conversations for Later Use</span>
+      <button type="button" class="btn btn-outline btn-sm" onclick="toggleSavedChatsDrawer()">Close</button>
+    </div>
+    <div class="dash-chat-saved-list">
+      ${sessions.map(s => {
+        const isActive = String(s.id) === String(dashChatState.activeChatId);
+        const msgCount = Array.isArray(s.messages) ? s.messages.length : 0;
+        const tsLabel = typeof formatLocalDateTime === "function" ? formatLocalDateTime(s.updated_at || s.created_at) : "";
+        return `
+          <button type="button" class="dash-chat-saved-item ${isActive ? "active" : ""}" onclick="switchSavedChat('${escapeHtml(s.id)}')">
+            <div class="dash-chat-saved-item-main">
+              <div class="dash-chat-saved-item-title">${escapeHtml(s.title || "Study Conversation")}</div>
+              <div class="dash-chat-saved-item-meta">${msgCount} messages${tsLabel ? " · " + escapeHtml(tsLabel) : ""}</div>
+            </div>
+            <span class="dash-chat-saved-item-badge">${isActive ? "Active" : "Open"}</span>
+          </button>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+function toggleSavedChatsDrawer() {
+  dashChatState.drawerOpen = !dashChatState.drawerOpen;
+  renderSavedChatsDrawer();
+}
+
 function renderDashboardChat(messages) {
   const box = document.getElementById("dashChatMessages");
   if (!box) return;
 
   dashChatState.messages = Array.isArray(messages) ? messages : [];
+  renderSavedChatsDrawer();
 
   if (dashChatState.messages.length === 0 && !dashChatState.sending) {
     box.innerHTML = `
@@ -58,7 +116,7 @@ function renderDashboardChat(messages) {
         <div class="dash-chat-empty-icon">💬</div>
         <div class="dash-chat-empty-title">Start a Continuous AI Study Conversation</div>
         <div class="dash-chat-empty-desc">
-          Ask any question below and follow up naturally. The AI remembers your conversation context in real time.
+          Ask any question below and follow up naturally. Your conversations are stored automatically so you can revisit them anytime.
         </div>
         <div class="dash-chat-prompts">
           <button type="button" class="dash-chat-prompt-chip" onclick="useDashChatPrompt('Explain quadratic formula with an example')">Explain quadratic formula</button>
@@ -105,20 +163,52 @@ function renderDashboardChat(messages) {
   box.scrollTop = box.scrollHeight;
 }
 
+function persistChatStateToStorage(user, data) {
+  if (!user || !user.id || !data) return;
+  const msgs = Array.isArray(data.messages) ? data.messages : [];
+  const saved = Array.isArray(data.saved_chats) ? data.saved_chats : dashChatState.savedChats;
+  const activeId = data.active_chat_id !== undefined ? data.active_chat_id : dashChatState.activeChatId;
+  dashChatState.savedChats = saved;
+  dashChatState.activeChatId = activeId;
+  try {
+    sessionStorage.setItem(`cached_dash_chat_${user.id}`, JSON.stringify(msgs));
+    sessionStorage.setItem(`cached_dash_saved_chats_${user.id}`, JSON.stringify(saved));
+  } catch (e) { }
+  if (typeof saveUserArchive === "function") {
+    saveUserArchive(user, {
+      chat_messages: msgs,
+      saved_chats: saved,
+      active_chat_id: activeId,
+      replaceChat: true,
+      replaceSavedChats: true
+    });
+  }
+}
+
 async function loadDashboardChat() {
   const user = getDashChatUser();
   const cacheKey = `cached_dash_chat_${user.id}`;
+  const savedKey = `cached_dash_saved_chats_${user.id}`;
   try {
     let cached = sessionStorage.getItem(cacheKey);
-    if (!cached && typeof loadUserArchive === "function") {
+    let cachedSaved = sessionStorage.getItem(savedKey);
+    if ((!cached || !cachedSaved) && typeof loadUserArchive === "function") {
       const archive = loadUserArchive(user);
-      if (archive && Array.isArray(archive.chat_messages) && archive.chat_messages.length > 0) {
-        cached = JSON.stringify(archive.chat_messages);
+      if (archive) {
+        if (!cached && Array.isArray(archive.chat_messages)) cached = JSON.stringify(archive.chat_messages);
+        if (!cachedSaved && Array.isArray(archive.saved_chats)) cachedSaved = JSON.stringify(archive.saved_chats);
+        if (archive.active_chat_id) dashChatState.activeChatId = archive.active_chat_id;
       }
+    }
+    if (cachedSaved) {
+      const parsedSaved = JSON.parse(cachedSaved);
+      if (Array.isArray(parsedSaved)) dashChatState.savedChats = parsedSaved;
     }
     if (cached) {
       const parsed = JSON.parse(cached);
       if (Array.isArray(parsed)) renderDashboardChat(parsed);
+    } else {
+      updateSavedChatsButton();
     }
   } catch (e) { }
 
@@ -131,13 +221,9 @@ async function loadDashboardChat() {
     const res = await fetch(`/api/dashboard-chat?user_id=${encodeURIComponent(activeUser.id)}`);
     if (!res.ok) return;
     const data = await res.json();
-    const msgs = Array.isArray(data.messages) ? data.messages : [];
-    sessionStorage.setItem(`cached_dash_chat_${activeUser.id}`, JSON.stringify(msgs));
-    if (typeof saveUserArchive === "function") {
-      saveUserArchive(activeUser, { chat_messages: msgs });
-    }
+    persistChatStateToStorage(activeUser, data);
     if (!dashChatState.sending) {
-      renderDashboardChat(msgs);
+      renderDashboardChat(Array.isArray(data.messages) ? data.messages : []);
     }
   } catch (e) { }
 }
@@ -175,16 +261,14 @@ async function sendDashboardChatMessage(e) {
       body: JSON.stringify({
         user_id: user.id,
         user_name: user.name || "Student",
-        message: text
+        message: text,
+        chat_id: dashChatState.activeChatId || ""
       })
     });
     const data = await res.json();
     dashChatState.sending = false;
     if (res.ok && Array.isArray(data.messages)) {
-      sessionStorage.setItem(`cached_dash_chat_${user.id}`, JSON.stringify(data.messages));
-      if (typeof saveUserArchive === "function") {
-        saveUserArchive(user, { chat_messages: data.messages });
-      }
+      persistChatStateToStorage(user, data);
       renderDashboardChat(data.messages);
     } else {
       dashChatState.messages.push({
@@ -214,15 +298,44 @@ async function clearDashboardChat() {
   const user = getDashChatUser();
   if (dashChatState.messages.length === 0) return;
   try {
-    await fetch(`/api/dashboard-chat?user_id=${encodeURIComponent(user.id)}`, {
-      method: "DELETE"
+    const res = await fetch("/api/dashboard-chat/new", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: user.id })
     });
+    if (res.ok) {
+      const data = await res.json();
+      persistChatStateToStorage(user, data);
+      renderDashboardChat([]);
+      return;
+    }
   } catch (e) { }
-  sessionStorage.removeItem(`cached_dash_chat_${user.id}`);
-  if (typeof saveUserArchive === "function") {
-    saveUserArchive(user, { clearChat: true });
-  }
   renderDashboardChat([]);
+}
+
+async function switchSavedChat(chatId) {
+  const user = getDashChatUser();
+  if (!chatId) return;
+  try {
+    const res = await fetch("/api/dashboard-chat/switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: user.id, chat_id: chatId })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      dashChatState.drawerOpen = false;
+      persistChatStateToStorage(user, data);
+      renderDashboardChat(Array.isArray(data.messages) ? data.messages : []);
+      return;
+    }
+  } catch (e) { }
+  const localMatch = (dashChatState.savedChats || []).find(s => String(s.id) === String(chatId));
+  if (localMatch) {
+    dashChatState.drawerOpen = false;
+    dashChatState.activeChatId = localMatch.id;
+    renderDashboardChat(localMatch.messages || []);
+  }
 }
 
 function useDashChatPrompt(promptText) {
@@ -245,8 +358,11 @@ function autoResizeDashChatInput(el) {
   el.style.height = Math.min(el.scrollHeight, 130) + "px";
 }
 
+window.dashChatState = dashChatState;
 window.sendDashboardChatMessage = sendDashboardChatMessage;
 window.clearDashboardChat = clearDashboardChat;
+window.toggleSavedChatsDrawer = toggleSavedChatsDrawer;
+window.switchSavedChat = switchSavedChat;
 window.useDashChatPrompt = useDashChatPrompt;
 window.handleDashChatKeydown = handleDashChatKeydown;
 window.autoResizeDashChatInput = autoResizeDashChatInput;

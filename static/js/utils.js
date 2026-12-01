@@ -204,7 +204,7 @@ function getUserArchiveKey(user) {
 
 function loadUserArchive(user) {
   const key = getUserArchiveKey(user);
-  const empty = { user: null, pw_check: "", doubts: [], quizzes: [], chat_messages: [] };
+  const empty = { user: null, pw_check: "", doubts: [], quizzes: [], chat_messages: [], saved_chats: [], active_chat_id: "" };
   if (!key) return empty;
   try {
     const raw = localStorage.getItem(key);
@@ -215,7 +215,9 @@ function loadUserArchive(user) {
       pw_check: parsed.pw_check || "",
       doubts: Array.isArray(parsed.doubts) ? parsed.doubts : [],
       quizzes: Array.isArray(parsed.quizzes) ? parsed.quizzes : [],
-      chat_messages: Array.isArray(parsed.chat_messages) ? parsed.chat_messages : []
+      chat_messages: Array.isArray(parsed.chat_messages) ? parsed.chat_messages : [],
+      saved_chats: Array.isArray(parsed.saved_chats) ? parsed.saved_chats : [],
+      active_chat_id: parsed.active_chat_id || ""
     };
   } catch (e) {
     return empty;
@@ -262,6 +264,30 @@ function _mergeMessagesById(existing, incoming) {
   return Array.from(map.values()).sort((a, b) => String(a.timestamp || "").localeCompare(String(b.timestamp || "")));
 }
 
+function _mergeSavedChats(existing, incoming) {
+  const map = new Map();
+  (existing || []).concat(incoming || []).forEach(s => {
+    if (!s || !s.id) return;
+    const id = String(s.id);
+    const prev = map.get(id);
+    if (!prev) {
+      map.set(id, Object.assign({}, s));
+    } else {
+      const mergedMsgs = _mergeMessagesById(prev.messages, s.messages);
+      const prevTs = String(prev.updated_at || "");
+      const newTs = String(s.updated_at || "");
+      map.set(id, {
+        id,
+        title: s.title || prev.title || "Study Conversation",
+        messages: mergedMsgs,
+        created_at: prev.created_at || s.created_at || "",
+        updated_at: newTs > prevTs ? newTs : prevTs
+      });
+    }
+  });
+  return Array.from(map.values()).sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+}
+
 function saveUserArchive(user, patch) {
   const u = user || (window.state && window.state.user);
   const key = getUserArchiveKey(u);
@@ -272,7 +298,9 @@ function saveUserArchive(user, patch) {
     pw_check: patch.pw_check || current.pw_check || "",
     doubts: patch.replaceDoubts ? (patch.doubts || []) : _mergeItemsById(current.doubts, patch.doubts || [], false),
     quizzes: patch.replaceQuizzes ? (patch.quizzes || []) : _mergeItemsById(current.quizzes, patch.quizzes || [], true),
-    chat_messages: patch.clearChat ? [] : (patch.replaceChat ? (patch.chat_messages || []) : _mergeMessagesById(current.chat_messages, patch.chat_messages || []))
+    chat_messages: patch.clearChat ? [] : (patch.replaceChat ? (patch.chat_messages || []) : _mergeMessagesById(current.chat_messages, patch.chat_messages || [])),
+    saved_chats: patch.replaceSavedChats ? (patch.saved_chats || []) : _mergeSavedChats(current.saved_chats, patch.saved_chats || []),
+    active_chat_id: patch.active_chat_id !== undefined ? patch.active_chat_id : (current.active_chat_id || "")
   };
   try {
     localStorage.setItem(key, JSON.stringify(next));
@@ -315,7 +343,9 @@ async function ensureUserDataSynced(force) {
           user: archive.user || u,
           doubts: archive.doubts || [],
           quizzes: archive.quizzes || [],
-          chat_messages: archive.chat_messages || []
+          chat_messages: archive.chat_messages || [],
+          saved_chats: archive.saved_chats || [],
+          active_chat_id: archive.active_chat_id || ""
         })
       });
       if (!res.ok) return null;
@@ -329,9 +359,12 @@ async function ensureUserDataSynced(force) {
         doubts: Array.isArray(synced.doubts) ? synced.doubts : [],
         quizzes: Array.isArray(synced.quizzes) ? synced.quizzes : [],
         chat_messages: Array.isArray(synced.chat_messages) ? synced.chat_messages : [],
+        saved_chats: Array.isArray(synced.saved_chats) ? synced.saved_chats : [],
+        active_chat_id: synced.active_chat_id || "",
         replaceDoubts: true,
         replaceQuizzes: true,
-        replaceChat: true
+        replaceChat: true,
+        replaceSavedChats: true
       });
       try {
         const activeId = (synced.user && synced.user.id) || u.id;

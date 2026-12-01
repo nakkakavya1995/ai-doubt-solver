@@ -144,7 +144,9 @@ async function handleUserLogin(e) {
             user: archive.user || { email },
             doubts: archive.doubts || [],
             quizzes: archive.quizzes || [],
-            chat_messages: archive.chat_messages || []
+            chat_messages: archive.chat_messages || [],
+            saved_chats: archive.saved_chats || [],
+            active_chat_id: archive.active_chat_id || ""
           })
         });
         if (resRestore.ok) {
@@ -202,6 +204,12 @@ function handleLogout() {
     if (Array.isArray(state.doubts) && state.doubts.length > 0) patch.doubts = state.doubts;
     if (window.dashChatState && Array.isArray(window.dashChatState.messages) && window.dashChatState.messages.length > 0) {
       patch.chat_messages = window.dashChatState.messages;
+    }
+    if (window.dashChatState && Array.isArray(window.dashChatState.savedChats) && window.dashChatState.savedChats.length > 0) {
+      patch.saved_chats = window.dashChatState.savedChats;
+    }
+    if (window.dashChatState && window.dashChatState.activeChatId) {
+      patch.active_chat_id = window.dashChatState.activeChatId;
     }
     saveUserArchive(state.user, patch);
   }
