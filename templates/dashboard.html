@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/static/css/style.css?v=9">
   <link rel="stylesheet" href="/static/css/dashboard.css?v=9">
   <link rel="stylesheet" href="/static/css/dashboard_chat.css?v=3">
-  <link rel="stylesheet" href="/static/css/profile_section.css?v=1">
+  <link rel="stylesheet" href="/static/css/profile_section.css?v=2">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
 </head>
@@ -82,6 +82,10 @@
           <a id="navItemRecommendations" href="/recommendations" class="sidebar-link">
             <span>◎</span>
             <span>AI Study Path</span>
+          </a>
+          <a id="navItemProfile" href="#dashboardProfileSection" class="sidebar-link" onclick="focusDashboardProfile(event)">
+            <span>👤</span>
+            <span>Profile</span>
           </a>
         </div>
       </div>
@@ -307,7 +311,10 @@
       <section id="dashboardProfileSection" class="card-panel profile-section-card">
         <div class="profile-section-header">
           <div class="profile-section-identity">
-            <div id="profileSectionAvatar" class="profile-section-avatar">S</div>
+            <div class="profile-avatar-upload-wrap" onclick="triggerProfileImageUpload()" title="Upload Profile Photo">
+              <div id="profileSectionAvatar" class="profile-section-avatar">S</div>
+              <span class="profile-avatar-edit-badge">📷</span>
+            </div>
             <div>
               <div class="profile-section-name-row">
                 <h2 id="profileSectionName" class="profile-section-name">Student</h2>
@@ -317,6 +324,9 @@
             </div>
           </div>
           <div class="profile-section-actions">
+            <input type="file" id="profileImageInput" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handleProfileImageUpload(event)">
+            <button type="button" id="btnUploadProfileImg" class="btn btn-outline btn-sm" onclick="triggerProfileImageUpload()">Upload Photo</button>
+            <button type="button" id="btnRemoveProfileImg" class="btn btn-outline btn-sm hidden" onclick="removeProfileImage()">Remove Photo</button>
             <a href="/login" class="btn btn-outline btn-sm">Switch Account</a>
             <button type="button" class="btn btn-primary btn-sm" onclick="handleLogout()">Sign Out</button>
           </div>
@@ -391,7 +401,7 @@
 
   <script src="/static/js/main.js?v=35"></script>
   <script src="/static/js/dashboard_chat.js?v=3"></script>
-  <script src="/static/js/profile_section.js?v=1"></script>
+  <script src="/static/js/profile_section.js?v=2"></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {
       loadDashboardData();

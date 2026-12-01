@@ -80,12 +80,20 @@
           <button id="adminSidebarTabFeedback" type="button" class="sidebar-link" onclick="showAdminTab('feedback')">
             <span>Feedback</span>
           </button>
+          <a id="navItemAdminProfile" href="/admin#dashboardProfileSection" class="sidebar-link">
+            <span>👤</span>
+            <span>Profile</span>
+          </a>
         </div>
         {% elif request.path.startswith('/teacher') %}
         <div id="teacherNavGroup" class="sidebar-nav-group">
           <div class="sidebar-title text-green">Educator Portal</div>
           <a href="/teacher" class="sidebar-link active">
             <span>Teacher Dashboard</span>
+          </a>
+          <a id="navItemTeacherProfile" href="/teacher#dashboardProfileSection" class="sidebar-link">
+            <span>👤</span>
+            <span>Profile</span>
           </a>
         </div>
         {% else %}
@@ -115,6 +123,10 @@
             class="sidebar-link {% block nav_recommendations %}{% endblock %}">
             <span>◎</span>
             <span>AI Study Path</span>
+          </a>
+          <a id="navItemProfile" href="/#dashboardProfileSection" class="sidebar-link">
+            <span>👤</span>
+            <span>Profile</span>
           </a>
         </div>
         {% endif %}

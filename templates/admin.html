@@ -5,7 +5,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Dashboard - AI Doubt Solver</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -14,9 +13,9 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
   <link rel="stylesheet" href="/static/css/style.css?v=16">
   <link rel="stylesheet" href="/static/css/admin.css?v=9">
-  <link rel="stylesheet" href="/static/css/profile_section.css?v=1">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
+  <link rel="stylesheet" href="/static/css/profile_section.css?v=2">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
 </head>
 
 <body class="page-admin">
@@ -74,6 +73,10 @@
           <button id="adminSidebarTabFeedback" type="button" class="sidebar-link" onclick="showAdminTab('feedback')">
             <span>Feedback</span>
           </button>
+          <a id="navItemAdminProfile" href="#dashboardProfileSection" class="sidebar-link" onclick="focusDashboardProfile(event)">
+            <span>👤</span>
+            <span>Profile</span>
+          </a>
         </div>
       </div>
     </aside>
@@ -116,7 +119,10 @@
           </div>
           <div class="admin-header-actions">
             <button type="button" class="btn btn-outline admin-btn-sm" onclick="loadAdminData()">Refresh</button>
-            <button type="button" class="btn btn-primary admin-btn-action" onclick="toggleAdminAddUserForm()">+ Add User</button>
+            <button type="button" class="btn btn-primary admin-btn-action" onclick="toggleAdminAddUserForm()">+ Add
+              User</button>
+            <button type="button" class="btn btn-primary admin-btn-action" onclick="toggleAdminAddUserForm()">+ Add
+              User</button>
           </div>
         </div>
 
@@ -194,7 +200,10 @@
           </div>
           <div class="admin-header-actions">
             <button type="button" class="btn btn-outline admin-btn-sm" onclick="loadAdminTeachers()">Refresh</button>
-            <button type="button" class="btn btn-primary admin-btn-action" onclick="toggleAdminAddTeacherForm()">+ Add Teacher</button>
+            <button type="button" class="btn btn-primary admin-btn-action" onclick="toggleAdminAddTeacherForm()">+ Add
+              Teacher</button>
+            <button type="button" class="btn btn-primary admin-btn-action" onclick="toggleAdminAddTeacherForm()">+ Add
+              Teacher</button>
           </div>
         </div>
 
@@ -253,7 +262,12 @@
           </div>
           <div class="admin-header-actions">
             <button type="button" class="btn btn-outline admin-btn-sm" onclick="loadAdminSubjects()">Refresh</button>
-            <button type="button" class="btn btn-primary admin-btn-action" onclick="toggleAdminAddSubjectForm()">+ Add Subject</button>
+            <button type="button" class="btn btn-primary admin-btn-action" onclick="toggleAdminAddSubjectForm()">+ Add
+              Subject</button>
+            <button type="button" class="btn btn-primary admin-btn-action" onclick="toggleAdminAddSubjectForm()">+ Add
+              Subject</button>
+            <button type="button" class="btn btn-primary admin-btn-action" onclick="toggleAdminAddSubjectForm()">+ Add
+              Subject</button>
           </div>
         </div>
 
@@ -334,7 +348,10 @@
       <section id="dashboardProfileSection" class="card-panel profile-section-card">
         <div class="profile-section-header">
           <div class="profile-section-identity">
-            <div id="profileSectionAvatar" class="profile-section-avatar">A</div>
+            <div class="profile-avatar-upload-wrap" onclick="triggerProfileImageUpload()" title="Upload Profile Photo">
+              <div id="profileSectionAvatar" class="profile-section-avatar">A</div>
+              <span class="profile-avatar-edit-badge">📷</span>
+            </div>
             <div>
               <div class="profile-section-name-row">
                 <h2 id="profileSectionName" class="profile-section-name">Administrator</h2>
@@ -344,6 +361,9 @@
             </div>
           </div>
           <div class="profile-section-actions">
+            <input type="file" id="profileImageInput" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handleProfileImageUpload(event)">
+            <button type="button" id="btnUploadProfileImg" class="btn btn-outline btn-sm" onclick="triggerProfileImageUpload()">Upload Photo</button>
+            <button type="button" id="btnRemoveProfileImg" class="btn btn-outline btn-sm hidden" onclick="removeProfileImage()">Remove Photo</button>
             <a href="/login" class="btn btn-outline btn-sm">Switch Account</a>
             <button type="button" class="btn btn-primary btn-sm" onclick="handleLogout()">Sign Out</button>
           </div>
@@ -408,7 +428,10 @@
     <div class="notif-header-row">
       <div class="panel-title">Notifications</div>
       <div class="flex-row gap-sm">
-        <button id="btnEnableDesktopNotif" class="btn btn-outline btn-sm" onclick="testDesktopNotification()" title="Enable or Test Desktop Alerts">Desktop Alerts</button>
+        <button class="btn btn-outline btn-sm" onclick="testDesktopNotification()"
+          title="Test Desktop Notification">Test Desktop Alert</button>
+        <button id="btnEnableDesktopNotif" class="btn btn-outline btn-sm" onclick="testDesktopNotification()"
+          title="Enable or Test Desktop Alerts">Desktop Alerts</button>
         <button class="btn btn-outline btn-sm" onclick="clearAllNotifications()">Clear All</button>
       </div>
     </div>
@@ -419,7 +442,7 @@
   </div>
 
   <script src="/static/js/main.js?v=35"></script>
-  <script src="/static/js/profile_section.js?v=1"></script>
+  <script src="/static/js/profile_section.js?v=2"></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {
       loadAdminData();

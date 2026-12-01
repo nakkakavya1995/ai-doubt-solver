@@ -141,6 +141,10 @@ def sync_user_data():
 
     if db_user:
         canonical_uid = db_user["id"]
+        incoming_photo = raw_user.get("photo_url", "")
+        if isinstance(incoming_photo, str) and incoming_photo.startswith("data:image/") and not db_user.get("photo_url"):
+            users_col.update_one({"id": canonical_uid}, {"$set": {"photo_url": incoming_photo}})
+            db_user["photo_url"] = incoming_photo
     else:
         canonical_uid = user_id or (stable_user_id_for_email(email) if email else "u-student-1")
         if raw_user and email and canonical_uid not in ("u-student-1", "u-teacher-1", "u-admin-1"):
