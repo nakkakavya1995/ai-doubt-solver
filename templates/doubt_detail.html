@@ -87,7 +87,7 @@
         <a href="/history" class="btn btn-outline btn-md">← Back to Doubts</a>
         <div class="doubt-detail-actions">
           <button id="btnDetailBookmark" class="btn btn-outline btn-md" onclick="toggleDetailBookmark()">Save Bookmark</button>
-          <button class="btn btn-outline btn-md" onclick="window.print()">🖶 Print / PDF</button>
+          <button id="btnDownloadDoubt" type="button" class="btn btn-outline btn-md" onclick="downloadCurrentDoubt()">⬇ Download PDF</button>
         </div>
       </div>
 
@@ -284,6 +284,7 @@
   </div>
 
   <script src="/static/js/main.js?v=35"></script>
+  <script src="/static/js/doubt_download.js?v=1"></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {
       const doubtId = window.location.pathname.split("/").filter(Boolean).pop();

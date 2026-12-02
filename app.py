@@ -13,6 +13,7 @@ from routes.notifications import notifications_bp
 from routes.chat import chat_bp
 from routes.sync import sync_bp
 from routes.profile import profile_bp
+from routes.download import download_bp
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "academic-doubt-solver-key")
@@ -36,6 +37,7 @@ app.register_blueprint(notifications_bp)
 app.register_blueprint(chat_bp)
 app.register_blueprint(sync_bp)
 app.register_blueprint(profile_bp)
+app.register_blueprint(download_bp)
 
 @app.route("/favicon.ico")
 def favicon():
