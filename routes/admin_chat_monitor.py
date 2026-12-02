@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, render_template, request
 from db import clean_doc, users_col
 from routes.auth_helpers import require_admin_user
 from routes.chat import (
@@ -9,6 +9,11 @@ from routes.chat import (
 )
 
 admin_chat_monitor_bp = Blueprint("admin_chat_monitor", __name__)
+
+
+@admin_chat_monitor_bp.route("/admin/ai-chats", methods=["GET"])
+def page_admin_ai_chats():
+    return render_template("admin.html")
 
 
 def _user_lookup_map():

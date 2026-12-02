@@ -326,6 +326,9 @@ async function viewAdminAiConversation(chatId, studentId, questionId) {
         aiSec.style.display = "block";
       }
       if (aiBtn) aiBtn.classList.add("active");
+      if (window.location.pathname !== "/admin/ai-chats" && window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", "/admin/ai-chats");
+      }
       loadAdminAiChats();
       return;
     }
@@ -334,11 +337,23 @@ async function viewAdminAiConversation(chatId, studentId, questionId) {
       aiSec.style.display = "none";
     }
     if (aiBtn) aiBtn.classList.remove("active");
+    if (tabName && tabName !== "__none__" && window.location.pathname === "/admin/ai-chats" && window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", "/admin");
+    }
     if (typeof origShowAdminTab === "function") {
       origShowAdminTab(tabName);
     }
   };
 })();
+
+document.addEventListener("DOMContentLoaded", () => {
+  const path = window.location.pathname.replace(/\/+$/, "");
+  const hash = window.location.hash;
+  const tabParam = new URLSearchParams(window.location.search).get("tab");
+  if (path === "/admin/ai-chats" || hash === "#ai-chats" || tabParam === "aiChats") {
+    window.showAdminTab("aiChats");
+  }
+});
 
 window.loadAdminAiChats = loadAdminAiChats;
 window.setAdminAiChatStatusFilter = setAdminAiChatStatusFilter;
