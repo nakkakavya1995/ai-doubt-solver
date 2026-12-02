@@ -1,23 +1,30 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Solution - AI Doubt Solver</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
   <link rel="stylesheet" href="/static/css/style.css?v=9">
   <link rel="stylesheet" href="/static/css/doubt.css?v=9">
+  <link rel="stylesheet" href="/static/css/youtube_videos.css?v=1">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
 </head>
+
 <body>
   <header class="app-header">
     <div class="header-left">
-      <button id="btnSidebarToggle" class="btn-icon hidden" title="Toggle Navigation" onclick="toggleSidebar()">☰</button>
+      <button id="btnSidebarToggle" class="btn-icon hidden" title="Toggle Navigation"
+        onclick="toggleSidebar()">☰</button>
       <a href="/" class="logo-brand">
         <div class="logo-icon">✦</div>
         <span>AI <span class="text-brand">Doubt Solver</span></span>
@@ -27,7 +34,8 @@
     <div class="header-center"></div>
 
     <div class="header-right">
-      <button id="btnSettingsModal" class="btn-icon hidden" onclick="openModal('settingsModal')" title="System Configuration">⚙</button>
+      <button id="btnSettingsModal" class="btn-icon hidden" onclick="openModal('settingsModal')"
+        title="System Configuration">⚙</button>
       <button id="btnThemeToggle" class="btn-icon" onclick="toggleTheme()" title="Switch Light/Dark Mode">☾</button>
       <button class="btn-icon" onclick="toggleNotifications()" title="Notifications">
         🔔
@@ -86,8 +94,10 @@
       <div class="doubt-detail-topbar">
         <a href="/history" class="btn btn-outline btn-md">← Back to Doubts</a>
         <div class="doubt-detail-actions">
-          <button id="btnDetailBookmark" class="btn btn-outline btn-md" onclick="toggleDetailBookmark()">Save Bookmark</button>
-          <button id="btnDownloadDoubt" type="button" class="btn btn-outline btn-md" onclick="downloadCurrentDoubt()">⬇ Download PDF</button>
+          <button id="btnDetailBookmark" class="btn btn-outline btn-md" onclick="toggleDetailBookmark()">Save
+            Bookmark</button>
+          <button id="btnDownloadDoubt" type="button" class="btn btn-outline btn-md" onclick="downloadCurrentDoubt()">⬇
+            Download PDF</button>
         </div>
       </div>
 
@@ -117,7 +127,8 @@
             <div class="code-viewer-box">
               <div class="code-viewer-header">
                 <span id="detailCodeLang">PYTHON</span>
-                <button type="button" class="btn detail-btn-code-copy" onclick="copyCode('detailCodeBlock')">Copy</button>
+                <button type="button" class="btn detail-btn-code-copy"
+                  onclick="copyCode('detailCodeBlock')">Copy</button>
               </div>
               <pre id="detailCodeBlock" class="code-viewer-pre"></pre>
             </div>
@@ -150,7 +161,8 @@
           <div class="code-viewer-box">
             <div class="code-viewer-header">
               <span>BUG FIX CORRECTION</span>
-              <button type="button" class="btn detail-btn-code-copy-sm" onclick="copyCode('solutionCodeBlock')">Copy</button>
+              <button type="button" class="btn detail-btn-code-copy-sm"
+                onclick="copyCode('solutionCodeBlock')">Copy</button>
             </div>
             <pre id="solutionCodeBlock" class="code-viewer-pre"></pre>
           </div>
@@ -165,6 +177,8 @@
           <div class="callout-label text-amber">Key Exam Takeaway & Rule</div>
           <div id="solutionTakeaway" class="font-semibold line-relaxed"></div>
         </div>
+
+        <div id="solutionVideoSection" class="solution-video-section hidden"></div>
       </div>
 
       <div id="practiceQuestionsPanel" class="card-panel detail-practice-panel hidden">
@@ -191,7 +205,8 @@
           Verify this AI-generated solution and leave annotations for the student.
         </p>
         <div class="form-group">
-          <textarea id="teacherAnnotationInput" class="form-control" rows="3" placeholder="Add verified educator feedback..."></textarea>
+          <textarea id="teacherAnnotationInput" class="form-control" rows="3"
+            placeholder="Add verified educator feedback..."></textarea>
         </div>
         <button class="btn btn-primary detail-teacher-approve-btn" onclick="submitTeacherAnnotation()">
           Approve & Publish Verification
@@ -205,7 +220,8 @@
         </div>
         <div id="followUpsList" class="detail-followups-list"></div>
         <form onsubmit="handleSendFollowUp(event)" class="flex-row gap-md">
-          <input type="text" id="followUpInput" class="form-control" placeholder="Ask a follow-up question (e.g. 'What if x approaches infinity?')...">
+          <input type="text" id="followUpInput" class="form-control"
+            placeholder="Ask a follow-up question (e.g. 'What if x approaches infinity?')...">
           <button id="btnSendFollowUp" type="submit" class="btn btn-primary whitespace-nowrap">Send Question</button>
         </form>
       </div>
@@ -224,7 +240,8 @@
             </div>
           </div>
           <div class="form-group">
-            <textarea id="feedbackComment" class="form-control" rows="2" placeholder="Optional comments on how the explanation could be improved..."></textarea>
+            <textarea id="feedbackComment" class="form-control" rows="2"
+              placeholder="Optional comments on how the explanation could be improved..."></textarea>
           </div>
           <div class="flex-between flex-wrap gap-md">
             <label class="detail-check-label">
@@ -276,7 +293,8 @@
     <div class="notif-header-row">
       <div class="panel-title">Notifications</div>
       <div class="flex-row gap-sm">
-        <button class="btn btn-outline btn-sm" onclick="testDesktopNotification()" title="Test Desktop Notification">Test Desktop Alert</button>
+        <button class="btn btn-outline btn-sm" onclick="testDesktopNotification()"
+          title="Test Desktop Notification">Test Desktop Alert</button>
         <button class="btn btn-outline btn-sm" onclick="clearAllNotifications()">Clear All</button>
       </div>
     </div>
@@ -284,6 +302,7 @@
   </div>
 
   <script src="/static/js/main.js?v=35"></script>
+  <script src="/static/js/youtube_videos.js?v=1"></script>
   <script src="/static/js/doubt_download.js?v=1"></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {
@@ -294,4 +313,5 @@
     });
   </script>
 </body>
+
 </html>

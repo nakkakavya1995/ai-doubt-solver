@@ -8,6 +8,7 @@ import fitz
 from db import clean_doc, doubts_col, users_col, notifications_col
 from grok_service import solve_doubt_with_grok, generate_followup_answer, generate_practice_problems
 from routes.helpers import get_doubt_filter, trigger_desktop_notification
+from youtube_service import find_youtube_video
 
 doubts_bp = Blueprint("doubts", __name__)
 
@@ -145,6 +146,18 @@ def create_doubt():
         image_base64=image_base64
     )
 
+    topic_hint = ""
+    if isinstance(solution, dict):
+        topic_hint = str(solution.get("key_takeaway") or solution.get("summary") or "")
+    youtube_video = find_youtube_video(
+        query=question or title or document_text[:120],
+        subject=subject,
+        code_language=code_language,
+        topic_hint=topic_hint
+    )
+    if isinstance(solution, dict) and youtube_video:
+        solution["youtube_video"] = youtube_video
+
     doubt_id = f"d-{uuid.uuid4().hex[:8]}"
     doubt_doc = {
         "id": doubt_id,
@@ -159,6 +172,7 @@ def create_doubt():
         "code_language": code_language or None,
         "attachment": attachment_meta,
         "solution": solution,
+        "youtube_video": youtube_video,
         "status": "solved",
         "bookmarked": False,
         "follow_ups": [],
@@ -354,6 +368,15 @@ def generate_topic_questions():
         "difficulty": difficulty,
         "problems": problems
     })
+
+@doubts_bp.route("/api/youtube/recommend", methods=["GET"])
+def recommend_youtube_video():
+    q = request.args.get("q", "").strip()
+    subject = request.args.get("subject", "").strip()
+    code_language = request.args.get("code_language", "").strip()
+    hint = request.args.get("hint", "").strip()
+    video = find_youtube_video(query=q, subject=subject, code_language=code_language, topic_hint=hint)
+    return jsonify({"youtube_video": video})
 
 @doubts_bp.route("/api/doubts/<doubt_id>", methods=["DELETE"])
 def delete_doubt(doubt_id):

@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify, redirect
 from db import raw_db, SafeCollection, clean_doc
 from grok_service import get_grok_config, get_endpoint_and_model
 from routes.auth_helpers import require_authenticated_user
+from youtube_service import find_youtube_video
 
 chat_bp = Blueprint("chat", __name__)
 chat_col = SafeCollection(raw_db["dashboard_chats"])
@@ -298,12 +299,21 @@ def send_dashboard_chat():
     }
 
     ai_text = generate_dashboard_chat_reply(history, message, user_name)
+    prior_student_topic = next(
+        (m.get("text", "") for m in reversed(history) if m.get("sender") == "student" and m.get("text")),
+        ""
+    )
+    youtube_video = find_youtube_video(
+        query=message,
+        topic_hint=prior_student_topic or ai_text[:120]
+    )
     ai_ts = datetime.utcnow().isoformat() + "Z"
     ai_msg = {
         "id": f"c-{uuid.uuid4().hex[:8]}",
         "question_id": question_id,
         "sender": "ai",
         "text": ai_text,
+        "youtube_video": youtube_video,
         "timestamp": ai_ts,
         "resolution_status": "pending",
         "resolved_at": None,

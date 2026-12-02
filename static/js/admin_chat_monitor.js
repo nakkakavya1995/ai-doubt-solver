@@ -271,6 +271,11 @@ function renderAdminAiChatModalContent(conv, targetQuestionId) {
           <span>${escapeHtml(formatMonitorDate(m.timestamp))}</span>
         </div>
         <div>${formatMonitorBody(m.text)}</div>
+        ${!isStudent && m.youtube_video && m.youtube_video.watch_url ? `
+          <a class="admin-chat-yt-link" href="${escapeHtml(m.youtube_video.watch_url)}" target="_blank" rel="noopener noreferrer">
+            ▶ Video: ${escapeHtml(m.youtube_video.title || "Watch on YouTube")} ↗
+          </a>
+        ` : ""}
         ${!isStudent ? `
           <div class="admin-chat-bubble-foot">
             <span class="admin-chat-meta-label">Student Resolution Status</span>

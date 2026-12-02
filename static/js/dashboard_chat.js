@@ -192,6 +192,11 @@ function renderDashboardChat(messages) {
     const isErrMsg = String(m.id || "").startsWith("err-");
     const isResolving = dashChatState.resolvingQuestionId && dashChatState.resolvingQuestionId === qid;
 
+    let videoBlock = "";
+    if (!isStudent && !isErrMsg && m.youtube_video && typeof buildYoutubeVideoCardHtml === "function") {
+      videoBlock = buildYoutubeVideoCardHtml(m.youtube_video, true);
+    }
+
     let resolutionBlock = "";
     if (!isStudent && qid && !isErrMsg) {
       resolutionBlock = `
@@ -225,6 +230,7 @@ function renderDashboardChat(messages) {
           <span class="dash-chat-msg-time" data-ts="${escapeHtml(ts)}">${formatRealtimeMsgTime(ts)}</span>
         </div>
         <div class="dash-chat-msg-body">${formatChatBody(m.text)}</div>
+        ${videoBlock}
         ${resolutionBlock}
       </div>
     `;
