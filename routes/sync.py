@@ -3,21 +3,33 @@ from datetime import datetime
 from flask import Blueprint, request, jsonify
 from db import clean_doc, users_col, doubts_col, quizzes_col
 from routes.auth import stable_user_id_for_email
-from routes.chat import chat_col
+from routes.auth_helpers import issue_auth_token
+from routes.chat import chat_col, compute_conversation_status, normalize_resolution_status
 
 sync_bp = Blueprint("sync", __name__)
 
 def _merge_follow_ups(existing_list, incoming_list):
-    merged = []
-    seen = set()
+    merged_map = {}
+    order = []
+    priority = {"pending": 1, "resolved": 2, "unresolved": 3}
     for item in (existing_list or []) + (incoming_list or []):
         if not isinstance(item, dict):
             continue
         fid = str(item.get("id") or f"{item.get('sender', '')}-{item.get('timestamp', '')}-{item.get('text', '')[:20]}")
-        if fid in seen:
-            continue
-        seen.add(fid)
-        merged.append(item)
+        if fid not in merged_map:
+            merged_map[fid] = dict(item)
+            order.append(fid)
+        else:
+            prev = merged_map[fid]
+            prev_status = normalize_resolution_status(prev.get("resolution_status"))
+            new_status = normalize_resolution_status(item.get("resolution_status"))
+            if priority.get(new_status, 1) > priority.get(prev_status, 1):
+                updated = dict(prev)
+                updated["resolution_status"] = new_status
+                if item.get("resolved_at"):
+                    updated["resolved_at"] = item["resolved_at"]
+                merged_map[fid] = updated
+    merged = [merged_map[fid] for fid in order]
     merged.sort(key=lambda m: str(m.get("timestamp") or ""))
     return merged
 
@@ -29,17 +41,25 @@ def _merge_saved_chats(existing_sessions, incoming_sessions):
         sid = str(s["id"])
         prev = merged_map.get(sid)
         if not prev:
-            merged_map[sid] = dict(s)
+            item = dict(s)
+            item["chat_id"] = sid
+            item["status"] = compute_conversation_status(item.get("messages"))
+            merged_map[sid] = item
         else:
             combined_msgs = _merge_follow_ups(prev.get("messages"), s.get("messages"))
             prev_ts = str(prev.get("updated_at") or "")
             new_ts = str(s.get("updated_at") or "")
             merged_map[sid] = {
                 "id": sid,
+                "chat_id": sid,
+                "student_id": prev.get("student_id") or s.get("student_id") or "",
+                "student_name": prev.get("student_name") or s.get("student_name") or "",
                 "title": s.get("title") or prev.get("title") or "Study Conversation",
                 "messages": combined_msgs,
+                "status": compute_conversation_status(combined_msgs),
                 "created_at": prev.get("created_at") or s.get("created_at") or "",
-                "updated_at": new_ts if new_ts > prev_ts else prev_ts
+                "updated_at": new_ts if new_ts > prev_ts else prev_ts,
+                "last_activity": s.get("last_activity") or prev.get("last_activity") or (new_ts if new_ts > prev_ts else prev_ts)
             }
     result = list(merged_map.values())
     result.sort(key=lambda x: str(x.get("updated_at") or ""), reverse=True)
@@ -238,5 +258,5 @@ def restore_and_login():
 
     clean_user = clean_doc(user)
     clean_user.pop("password", None)
-    token = f"token-{clean_user['id']}-{int(datetime.utcnow().timestamp())}"
+    token = issue_auth_token(clean_user)
     return jsonify({"user": clean_user, "token": token})

@@ -4,6 +4,8 @@ var dashChatState = {
   savedChats: [],
   drawerOpen: false,
   sending: false,
+  authRequired: false,
+  resolvingQuestionId: "",
   clockTimer: null
 };
 
@@ -16,6 +18,22 @@ function getDashChatUser() {
     if (saved) return JSON.parse(saved);
   } catch (e) { }
   return { id: "u-student-1", name: "Alex Rivera", role: "student" };
+}
+
+function getDashChatHeaders(includeJson) {
+  const headers = {};
+  if (includeJson) {
+    headers["Content-Type"] = "application/json";
+  }
+  try {
+    const token = localStorage.getItem("token");
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    } else {
+      headers["X-Client-Auth"] = "none";
+    }
+  } catch (e) { }
+  return headers;
 }
 
 function formatRealtimeMsgTime(ts) {
@@ -47,6 +65,19 @@ function formatChatBody(text) {
   const escaped = typeof escapeHtml === "function" ? escapeHtml(text || "") : String(text || "");
   if (typeof renderMath === "function") return renderMath(escaped);
   return escaped.replace(/\n/g, "<br>");
+}
+
+function normalizeResolutionStatus(status) {
+  const s = String(status || "").toLowerCase().trim();
+  if (s === "resolved" || s === "unresolved") return s;
+  return "pending";
+}
+
+function getStatusBadgeLabel(status) {
+  const norm = normalizeResolutionStatus(status);
+  if (norm === "resolved") return "Resolved";
+  if (norm === "unresolved") return "Unresolved";
+  return "Pending";
 }
 
 function updateSavedChatsButton() {
@@ -83,14 +114,19 @@ function renderSavedChatsDrawer() {
       ${sessions.map(s => {
         const isActive = String(s.id) === String(dashChatState.activeChatId);
         const msgCount = Array.isArray(s.messages) ? s.messages.length : 0;
-        const tsLabel = typeof formatLocalDateTime === "function" ? formatLocalDateTime(s.updated_at || s.created_at) : "";
+        const tsLabel = typeof formatLocalDateTime === "function" ? formatLocalDateTime(s.last_activity || s.updated_at || s.created_at) : "";
+        const convStatus = normalizeResolutionStatus(s.status);
+        const convLabel = getStatusBadgeLabel(convStatus);
         return `
           <button type="button" class="dash-chat-saved-item ${isActive ? "active" : ""}" onclick="switchSavedChat('${escapeHtml(s.id)}')">
             <div class="dash-chat-saved-item-main">
               <div class="dash-chat-saved-item-title">${escapeHtml(s.title || "Study Conversation")}</div>
               <div class="dash-chat-saved-item-meta">${msgCount} messages${tsLabel ? " · " + escapeHtml(tsLabel) : ""}</div>
             </div>
-            <span class="dash-chat-saved-item-badge">${isActive ? "Active" : "Open"}</span>
+            <div class="dash-chat-saved-item-badges">
+              <span class="dash-chat-status-pill status-${convStatus}">${convLabel}</span>
+              <span class="dash-chat-saved-item-badge">${isActive ? "Active" : "Open"}</span>
+            </div>
           </button>
         `;
       }).join("")}
@@ -110,6 +146,20 @@ function renderDashboardChat(messages) {
   dashChatState.messages = Array.isArray(messages) ? messages : [];
   renderSavedChatsDrawer();
 
+  if (dashChatState.authRequired) {
+    box.innerHTML = `
+      <div class="dash-chat-empty">
+        <div class="dash-chat-empty-icon">🔒</div>
+        <div class="dash-chat-empty-title">Sign In Required for AI Study Chat</div>
+        <div class="dash-chat-empty-desc">
+          Please sign in with your account so your private conversations and resolution statuses are saved securely.
+        </div>
+        <a href="/login" class="btn btn-primary btn-sm">Sign In to Continue</a>
+      </div>
+    `;
+    return;
+  }
+
   if (dashChatState.messages.length === 0 && !dashChatState.sending) {
     box.innerHTML = `
       <div class="dash-chat-empty">
@@ -128,16 +178,54 @@ function renderDashboardChat(messages) {
     return;
   }
 
+  let lastStudentQid = "";
   let html = dashChatState.messages.map(m => {
-    const senderLabel = m.sender === "student" ? "You" : "AI Tutor";
+    const isStudent = m.sender === "student";
+    const senderLabel = isStudent ? "You" : "AI Tutor";
     const ts = m.timestamp || new Date().toISOString();
+    if (isStudent) {
+      lastStudentQid = m.question_id || m.id || "";
+    }
+    const qid = m.question_id || lastStudentQid || "";
+    const status = normalizeResolutionStatus(m.resolution_status);
+    const statusLabel = getStatusBadgeLabel(status);
+    const isErrMsg = String(m.id || "").startsWith("err-");
+    const isResolving = dashChatState.resolvingQuestionId && dashChatState.resolvingQuestionId === qid;
+
+    let resolutionBlock = "";
+    if (!isStudent && qid && !isErrMsg) {
+      resolutionBlock = `
+        <div class="dash-chat-resolution-bar">
+          <div class="dash-chat-resolution-top">
+            <span class="dash-chat-resolution-prompt">Did this answer solve your question?</span>
+            <span class="dash-chat-status-pill status-${status}">${statusLabel}</span>
+          </div>
+          <div class="dash-chat-resolution-actions">
+            <button type="button"
+              class="dash-chat-res-btn resolved ${status === "resolved" ? "selected" : ""}"
+              ${isResolving ? "disabled" : ""}
+              onclick="markChatQuestionResolution('${escapeHtml(qid)}', 'resolved')">
+              Yes, my question is resolved.
+            </button>
+            <button type="button"
+              class="dash-chat-res-btn unresolved ${status === "unresolved" ? "selected" : ""}"
+              ${isResolving ? "disabled" : ""}
+              onclick="markChatQuestionResolution('${escapeHtml(qid)}', 'unresolved')">
+              No, I still need help.
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
     return `
-      <div class="dash-chat-msg ${m.sender === "student" ? "student" : "ai"}">
+      <div class="dash-chat-msg ${isStudent ? "student" : "ai"}">
         <div class="dash-chat-msg-meta">
           <span>${senderLabel}</span>
           <span class="dash-chat-msg-time" data-ts="${escapeHtml(ts)}">${formatRealtimeMsgTime(ts)}</span>
         </div>
         <div class="dash-chat-msg-body">${formatChatBody(m.text)}</div>
+        ${resolutionBlock}
       </div>
     `;
   }).join("");
@@ -218,8 +306,16 @@ async function loadDashboardChat() {
 
   try {
     const activeUser = getDashChatUser();
-    const res = await fetch(`/api/dashboard-chat?user_id=${encodeURIComponent(activeUser.id)}`);
+    const res = await fetch("/api/dashboard-chat", {
+      headers: getDashChatHeaders(false)
+    });
+    if (res.status === 401) {
+      dashChatState.authRequired = true;
+      renderDashboardChat([]);
+      return;
+    }
     if (!res.ok) return;
+    dashChatState.authRequired = false;
     const data = await res.json();
     persistChatStateToStorage(activeUser, data);
     if (!dashChatState.sending) {
@@ -244,9 +340,11 @@ async function sendDashboardChatMessage(e) {
     id: `temp-${Date.now()}`,
     sender: "student",
     text: text,
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    resolution_status: "pending"
   };
 
+  dashChatState.authRequired = false;
   dashChatState.messages.push(optimisticMsg);
   dashChatState.sending = true;
   input.value = "";
@@ -257,14 +355,18 @@ async function sendDashboardChatMessage(e) {
   try {
     const res = await fetch("/api/dashboard-chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getDashChatHeaders(true),
       body: JSON.stringify({
-        user_id: user.id,
-        user_name: user.name || "Student",
         message: text,
         chat_id: dashChatState.activeChatId || ""
       })
     });
+    if (res.status === 401) {
+      dashChatState.sending = false;
+      dashChatState.authRequired = true;
+      renderDashboardChat([]);
+      return;
+    }
     const data = await res.json();
     dashChatState.sending = false;
     if (res.ok && Array.isArray(data.messages)) {
@@ -294,15 +396,53 @@ async function sendDashboardChatMessage(e) {
   }
 }
 
+async function markChatQuestionResolution(questionId, status) {
+  if (!questionId || !status) return;
+  const user = getDashChatUser();
+  dashChatState.resolvingQuestionId = questionId;
+  renderDashboardChat(dashChatState.messages);
+
+  try {
+    const res = await fetch("/api/dashboard-chat/resolution", {
+      method: "POST",
+      headers: getDashChatHeaders(true),
+      body: JSON.stringify({
+        chat_id: dashChatState.activeChatId || "",
+        question_id: questionId,
+        status: status
+      })
+    });
+    if (res.status === 401) {
+      dashChatState.authRequired = true;
+      renderDashboardChat([]);
+      return;
+    }
+    const data = await res.json();
+    if (res.ok && Array.isArray(data.messages)) {
+      persistChatStateToStorage(user, data);
+      renderDashboardChat(data.messages);
+    }
+  } catch (err) {
+  } finally {
+    dashChatState.resolvingQuestionId = "";
+    renderDashboardChat(dashChatState.messages);
+  }
+}
+
 async function clearDashboardChat() {
   const user = getDashChatUser();
   if (dashChatState.messages.length === 0) return;
   try {
     const res = await fetch("/api/dashboard-chat/new", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user_id: user.id })
+      headers: getDashChatHeaders(true),
+      body: JSON.stringify({})
     });
+    if (res.status === 401) {
+      dashChatState.authRequired = true;
+      renderDashboardChat([]);
+      return;
+    }
     if (res.ok) {
       const data = await res.json();
       persistChatStateToStorage(user, data);
@@ -319,9 +459,14 @@ async function switchSavedChat(chatId) {
   try {
     const res = await fetch("/api/dashboard-chat/switch", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user_id: user.id, chat_id: chatId })
+      headers: getDashChatHeaders(true),
+      body: JSON.stringify({ chat_id: chatId })
     });
+    if (res.status === 401) {
+      dashChatState.authRequired = true;
+      renderDashboardChat([]);
+      return;
+    }
     if (res.ok) {
       const data = await res.json();
       dashChatState.drawerOpen = false;
@@ -360,6 +505,7 @@ function autoResizeDashChatInput(el) {
 
 window.dashChatState = dashChatState;
 window.sendDashboardChatMessage = sendDashboardChatMessage;
+window.markChatQuestionResolution = markChatQuestionResolution;
 window.clearDashboardChat = clearDashboardChat;
 window.toggleSavedChatsDrawer = toggleSavedChatsDrawer;
 window.switchSavedChat = switchSavedChat;

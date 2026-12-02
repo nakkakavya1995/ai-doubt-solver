@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
   <link rel="stylesheet" href="/static/css/style.css?v=16">
   <link rel="stylesheet" href="/static/css/admin.css?v=9">
+  <link rel="stylesheet" href="/static/css/admin_chat_monitor.css?v=1">
   <link rel="stylesheet" href="/static/css/profile_section.css?v=3">
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.4/dist/confetti.browser.min.js"></script>
@@ -72,6 +73,9 @@
           </button>
           <button id="adminSidebarTabFeedback" type="button" class="sidebar-link" onclick="showAdminTab('feedback')">
             <span>Feedback</span>
+          </button>
+          <button id="adminSidebarTabAiChats" type="button" class="sidebar-link" onclick="showAdminTab('aiChats')">
+            <span>AI Chat Monitoring</span>
           </button>
           <a id="navItemAdminProfile" href="/profile" class="sidebar-link">
             <span>👤</span>
@@ -344,6 +348,62 @@
           </table>
         </div>
       </div>
+
+      <div id="adminSectionAiChats" class="card-panel admin-section hidden">
+        <div class="panel-header admin-panel-header">
+          <div>
+            <div class="panel-title admin-panel-title">AI Chat Monitoring</div>
+            <p class="admin-panel-subtitle">Monitor student AI Study Chat questions, AI answers, timestamps, and resolution statuses.</p>
+          </div>
+          <div class="admin-chat-header-controls">
+            <span id="adminChatSummaryLabel" class="admin-user-count">0 student sessions</span>
+            <button type="button" class="btn btn-outline admin-btn-sm" onclick="loadAdminAiChats()">Refresh</button>
+          </div>
+        </div>
+
+        <div class="admin-chat-summary-pills">
+          <button type="button" class="admin-chat-filter-btn active" data-status="all" onclick="setAdminAiChatStatusFilter('all')">
+            <span>All Questions</span>
+            <span id="adminChatCountAll" class="admin-chat-filter-count">0</span>
+          </button>
+          <button type="button" class="admin-chat-filter-btn" data-status="pending" onclick="setAdminAiChatStatusFilter('pending')">
+            <span>Pending</span>
+            <span id="adminChatCountPending" class="admin-chat-filter-count">0</span>
+          </button>
+          <button type="button" class="admin-chat-filter-btn" data-status="resolved" onclick="setAdminAiChatStatusFilter('resolved')">
+            <span>Resolved</span>
+            <span id="adminChatCountResolved" class="admin-chat-filter-count">0</span>
+          </button>
+          <button type="button" class="admin-chat-filter-btn" data-status="unresolved" onclick="setAdminAiChatStatusFilter('unresolved')">
+            <span>Unresolved</span>
+            <span id="adminChatCountUnresolved" class="admin-chat-filter-count">0</span>
+          </button>
+        </div>
+
+        <div class="admin-filter-bar">
+          <div class="admin-chat-search-wrap">
+            <input type="text" id="adminAiChatSearchInput" class="form-control admin-search-input"
+              placeholder="Search by student name, student ID, or question..." oninput="filterAdminAiChats()">
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Student Name</th>
+                <th>Student ID</th>
+                <th>Question</th>
+                <th>AI Response Preview</th>
+                <th>Date</th>
+                <th>Resolution Status</th>
+                <th class="text-right">View Conversation</th>
+              </tr>
+            </thead>
+            <tbody id="adminAiChatsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
     </main>
   </div>
 
@@ -379,6 +439,20 @@
     </div>
   </div>
 
+  <div id="adminAiChatModal" class="modal-backdrop">
+    <div class="modal-card admin-chat-modal-card">
+      <div class="admin-modal-header">
+        <div id="adminAiChatModalTitle" class="admin-modal-title">Student AI Chat Conversation</div>
+        <button type="button" class="btn-icon admin-modal-close" onclick="closeModal('adminAiChatModal')">&times;</button>
+      </div>
+      <div id="adminAiChatModalMeta" class="admin-chat-modal-meta"></div>
+      <div id="adminAiChatModalThread" class="admin-chat-thread"></div>
+      <div class="admin-modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('adminAiChatModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toastContainer" class="toast-container"></div>
 
   <div id="notifDrawer" class="notif-drawer-box">
@@ -399,6 +473,7 @@
   </div>
 
   <script src="/static/js/main.js?v=35"></script>
+  <script src="/static/js/admin_chat_monitor.js?v=1"></script>
   <script src="/static/js/profile_section.js?v=3"></script>
   <script>
     document.addEventListener("DOMContentLoaded", () => {

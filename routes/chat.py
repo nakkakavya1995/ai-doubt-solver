@@ -4,10 +4,80 @@ from datetime import datetime
 from flask import Blueprint, request, jsonify, redirect
 from db import raw_db, SafeCollection, clean_doc
 from grok_service import get_grok_config, get_endpoint_and_model
+from routes.auth_helpers import require_authenticated_user
 
 chat_bp = Blueprint("chat", __name__)
 chat_col = SafeCollection(raw_db["dashboard_chats"])
 chat_col.pull_from_mongo()
+
+VALID_RESOLUTION_STATUSES = ("pending", "resolved", "unresolved")
+
+
+def normalize_resolution_status(value):
+    val = str(value or "").strip().lower()
+    if val in VALID_RESOLUTION_STATUSES:
+        return val
+    return "pending"
+
+
+def _status_priority(status):
+    norm = normalize_resolution_status(status)
+    if norm == "unresolved":
+        return 3
+    if norm == "resolved":
+        return 2
+    return 1
+
+
+def compute_conversation_status(messages):
+    student_msgs = [m for m in (messages or []) if isinstance(m, dict) and m.get("sender") == "student"]
+    if not student_msgs:
+        return "pending"
+    statuses = [normalize_resolution_status(m.get("resolution_status")) for m in student_msgs]
+    if "unresolved" in statuses:
+        return "unresolved"
+    if all(s == "resolved" for s in statuses):
+        return "resolved"
+    return "pending"
+
+
+def _normalize_session_messages(messages, student_id="", student_name="", chat_id=""):
+    normalized = []
+    current_q_id = ""
+    current_q_status = "pending"
+    q_index_map = {}
+
+    for raw in (messages or []):
+        if not isinstance(raw, dict):
+            continue
+        m = dict(raw)
+        sender = m.get("sender")
+        if sender == "student":
+            qid = str(m.get("question_id") or m.get("id") or f"c-{uuid.uuid4().hex[:8]}")
+            m["id"] = str(m.get("id") or qid)
+            m["question_id"] = qid
+            m["resolution_status"] = normalize_resolution_status(m.get("resolution_status"))
+            current_q_id = qid
+            current_q_status = m["resolution_status"]
+            q_index_map[qid] = len(normalized)
+        elif sender == "ai":
+            qid = str(m.get("question_id") or current_q_id or "")
+            if qid:
+                m["question_id"] = qid
+            raw_ai_status = normalize_resolution_status(m.get("resolution_status")) if m.get("resolution_status") else current_q_status
+            if _status_priority(raw_ai_status) > _status_priority(current_q_status) and qid in q_index_map:
+                normalized[q_index_map[qid]]["resolution_status"] = raw_ai_status
+                current_q_status = raw_ai_status
+            m["resolution_status"] = raw_ai_status if m.get("resolution_status") else current_q_status
+        if student_id and not m.get("student_id"):
+            m["student_id"] = student_id
+        if student_name and not m.get("student_name"):
+            m["student_name"] = student_name
+        if chat_id and not m.get("chat_id"):
+            m["chat_id"] = chat_id
+        normalized.append(m)
+    return normalized
+
 
 def _build_fallback_reply(history, message, user_name):
     msg_lower = message.lower().strip()
@@ -23,6 +93,7 @@ def _build_fallback_reply(history, message, user_name):
     if any(k in msg_lower for k in ["equation", "solve", "integral", "derivative", "algebra", "math", "calculus"]):
         return f"{context_note}write out the given values and target unknown first, then apply the governing theorem step by step. Tell me which step you'd like me to break down further!"
     return f"{context_note}here is how to approach \"{message}\":\n1. Identify the known values and core concept.\n2. Break the problem into smaller sub-steps.\n3. Verify units and boundary cases.\n\nReply with any follow-up detail or equation and we will continue from here."
+
 
 def generate_dashboard_chat_reply(history, new_message, user_name="Student"):
     api_key, model, _ = get_grok_config()
@@ -60,6 +131,7 @@ def generate_dashboard_chat_reply(history, new_message, user_name="Student"):
             pass
     return _build_fallback_reply(history, new_message, user_name)
 
+
 def _derive_chat_title(messages, fallback="Study Conversation"):
     for m in (messages or []):
         if m.get("sender") == "student" and m.get("text"):
@@ -67,56 +139,131 @@ def _derive_chat_title(messages, fallback="Study Conversation"):
             return (txt[:46] + "...") if len(txt) > 46 else txt
     return fallback
 
-def _upsert_saved_session(saved_chats, chat_id, messages, now_ts, title=None):
+
+def _upsert_saved_session(saved_chats, chat_id, messages, now_ts, title=None, student_id="", student_name=""):
     sessions = [dict(s) for s in (saved_chats or []) if isinstance(s, dict) and s.get("id")]
     if not messages:
         return sessions
     existing_idx = next((i for i, s in enumerate(sessions) if str(s.get("id")) == str(chat_id)), None)
-    resolved_title = title or (sessions[existing_idx].get("title") if existing_idx is not None else None) or _derive_chat_title(messages)
+    existing = sessions[existing_idx] if existing_idx is not None else {}
+    s_uid = student_id or existing.get("student_id") or ""
+    s_uname = student_name or existing.get("student_name") or "Student"
+    normalized_msgs = _normalize_session_messages(messages, s_uid, s_uname, chat_id)
+    resolved_title = title or existing.get("title") or _derive_chat_title(normalized_msgs)
+    last_msg_ts = str(normalized_msgs[-1].get("timestamp") or now_ts) if normalized_msgs else now_ts
     session_obj = {
         "id": chat_id,
+        "chat_id": chat_id,
+        "student_id": s_uid,
+        "student_name": s_uname,
         "title": resolved_title,
-        "messages": list(messages),
-        "created_at": sessions[existing_idx].get("created_at", messages[0].get("timestamp", now_ts)) if existing_idx is not None else messages[0].get("timestamp", now_ts),
-        "updated_at": now_ts
+        "messages": normalized_msgs,
+        "status": compute_conversation_status(normalized_msgs),
+        "created_at": existing.get("created_at") or str(normalized_msgs[0].get("timestamp") or now_ts),
+        "updated_at": now_ts,
+        "last_activity": last_msg_ts
     }
     if existing_idx is not None:
         sessions.pop(existing_idx)
     sessions.insert(0, session_obj)
     return sessions
 
+
+def _apply_resolution_to_messages(messages, question_id, status_val, resolved_ts):
+    found = False
+    updated_list = []
+    for raw in (messages or []):
+        m = dict(raw)
+        is_target_student = m.get("sender") == "student" and str(m.get("id") or m.get("question_id") or "") == str(question_id)
+        is_target_ai = m.get("sender") == "ai" and str(m.get("question_id") or "") == str(question_id)
+        if is_target_student or is_target_ai:
+            m["resolution_status"] = status_val
+            m["resolved_at"] = resolved_ts if status_val != "pending" else None
+            found = True
+        updated_list.append(m)
+    return updated_list, found
+
+
 @chat_bp.route("/chat", methods=["GET"])
 def chat_redirect():
     return redirect("/#dashboardAiChatSection")
 
+
 @chat_bp.route("/api/dashboard-chat", methods=["GET"])
 def get_dashboard_chat():
-    user_id = request.args.get("user_id", "u-student-1")
+    auth_user, err = require_authenticated_user()
+    if err:
+        return err
+
+    user_id = auth_user["id"]
+    user_name = auth_user.get("name") or "Student"
     doc = chat_col.find_one({"user_id": user_id})
-    messages = doc.get("messages", []) if doc else []
-    saved_chats = doc.get("saved_chats", []) if doc else []
     active_chat_id = (doc.get("active_chat_id") if doc else None) or ""
-    if messages and not saved_chats:
+    raw_messages = doc.get("messages", []) if doc else []
+    saved_chats = doc.get("saved_chats", []) if doc else []
+
+    normalized_messages = _normalize_session_messages(raw_messages, user_id, user_name, active_chat_id)
+    if normalized_messages and not saved_chats:
         now_ts = datetime.utcnow().isoformat() + "Z"
         active_chat_id = active_chat_id or f"s-{uuid.uuid4().hex[:8]}"
-        saved_chats = _upsert_saved_session(saved_chats, active_chat_id, messages, now_ts)
+        saved_chats = _upsert_saved_session(
+            saved_chats,
+            active_chat_id,
+            normalized_messages,
+            now_ts,
+            student_id=user_id,
+            student_name=user_name
+        )
         chat_col.update_one(
             {"user_id": user_id},
-            {"$set": {"active_chat_id": active_chat_id, "saved_chats": saved_chats}}
+            {
+                "$set": {
+                    "student_id": user_id,
+                    "student_name": user_name,
+                    "user_name": user_name,
+                    "active_chat_id": active_chat_id,
+                    "messages": normalized_messages,
+                    "saved_chats": saved_chats
+                }
+            }
         )
+    else:
+        normalized_saved = []
+        for s in saved_chats:
+            if not isinstance(s, dict) or not s.get("id"):
+                continue
+            sc = dict(s)
+            sid = str(sc.get("id"))
+            smsgs = _normalize_session_messages(sc.get("messages", []), user_id, user_name, sid)
+            sc["chat_id"] = sid
+            sc["student_id"] = sc.get("student_id") or user_id
+            sc["student_name"] = sc.get("student_name") or user_name
+            sc["messages"] = smsgs
+            sc["status"] = compute_conversation_status(smsgs)
+            if not sc.get("last_activity"):
+                sc["last_activity"] = sc.get("updated_at") or sc.get("created_at") or ""
+            normalized_saved.append(sc)
+        saved_chats = normalized_saved
+
     return jsonify({
         "user_id": user_id,
+        "user_name": user_name,
         "active_chat_id": active_chat_id,
-        "messages": clean_doc(messages),
+        "messages": clean_doc(normalized_messages),
         "saved_chats": clean_doc(saved_chats),
         "server_time": datetime.utcnow().isoformat() + "Z"
     })
 
+
 @chat_bp.route("/api/dashboard-chat", methods=["POST"])
 def send_dashboard_chat():
+    auth_user, err = require_authenticated_user()
+    if err:
+        return err
+
     data = request.get_json() or {}
-    user_id = str(data.get("user_id") or "u-student-1").strip()
-    user_name = str(data.get("user_name") or "Student").strip()
+    user_id = auth_user["id"]
+    user_name = auth_user.get("name") or "Student"
     message = str(data.get("message") or "").strip()
     req_chat_id = str(data.get("chat_id") or "").strip()
 
@@ -126,38 +273,62 @@ def send_dashboard_chat():
     doc = chat_col.find_one({"user_id": user_id})
     history = doc.get("messages", []) if doc else []
     saved_chats = doc.get("saved_chats", []) if doc else []
-    active_chat_id = req_chat_id or (doc.get("active_chat_id") if doc else None) or f"s-{uuid.uuid4().hex[:8]}"
+    doc_active_id = str(doc.get("active_chat_id") or "") if doc else ""
+    active_chat_id = req_chat_id or doc_active_id or f"s-{uuid.uuid4().hex[:8]}"
 
     if req_chat_id and saved_chats:
         matched_session = next((s for s in saved_chats if str(s.get("id")) == req_chat_id), None)
-        if matched_session and not history:
+        if matched_session and (not history or doc_active_id != req_chat_id):
             history = list(matched_session.get("messages", []))
 
+    history = _normalize_session_messages(history, user_id, user_name, active_chat_id)
+
     student_ts = datetime.utcnow().isoformat() + "Z"
+    question_id = f"c-{uuid.uuid4().hex[:8]}"
     student_msg = {
-        "id": f"c-{uuid.uuid4().hex[:8]}",
+        "id": question_id,
+        "question_id": question_id,
         "sender": "student",
         "text": message,
-        "timestamp": student_ts
+        "timestamp": student_ts,
+        "resolution_status": "pending",
+        "student_id": user_id,
+        "student_name": user_name,
+        "chat_id": active_chat_id
     }
 
     ai_text = generate_dashboard_chat_reply(history, message, user_name)
     ai_ts = datetime.utcnow().isoformat() + "Z"
     ai_msg = {
         "id": f"c-{uuid.uuid4().hex[:8]}",
+        "question_id": question_id,
         "sender": "ai",
         "text": ai_text,
-        "timestamp": ai_ts
+        "timestamp": ai_ts,
+        "resolution_status": "pending",
+        "resolved_at": None,
+        "student_id": user_id,
+        "student_name": user_name,
+        "chat_id": active_chat_id
     }
 
     new_messages = list(history) + [student_msg, ai_msg]
-    updated_saved = _upsert_saved_session(saved_chats, active_chat_id, new_messages, ai_ts)
+    updated_saved = _upsert_saved_session(
+        saved_chats,
+        active_chat_id,
+        new_messages,
+        ai_ts,
+        student_id=user_id,
+        student_name=user_name
+    )
 
     if doc:
         chat_col.update_one(
             {"user_id": user_id},
             {
                 "$set": {
+                    "student_id": user_id,
+                    "student_name": user_name,
                     "active_chat_id": active_chat_id,
                     "messages": new_messages,
                     "saved_chats": updated_saved,
@@ -170,7 +341,9 @@ def send_dashboard_chat():
         chat_col.insert_one({
             "id": f"chat-{user_id}",
             "user_id": user_id,
+            "student_id": user_id,
             "user_name": user_name,
+            "student_name": user_name,
             "active_chat_id": active_chat_id,
             "messages": new_messages,
             "saved_chats": updated_saved,
@@ -187,13 +360,112 @@ def send_dashboard_chat():
         "server_time": ai_ts
     })
 
+
+@chat_bp.route("/api/dashboard-chat/resolution", methods=["POST"])
+def update_dashboard_chat_resolution():
+    auth_user, err = require_authenticated_user()
+    if err:
+        return err
+
+    data = request.get_json() or {}
+    user_id = auth_user["id"]
+    user_name = auth_user.get("name") or "Student"
+    chat_id = str(data.get("chat_id") or "").strip()
+    question_id = str(data.get("question_id") or "").strip()
+    status_val = str(data.get("status") or "").strip().lower()
+
+    if status_val not in VALID_RESOLUTION_STATUSES:
+        return jsonify({"error": "Invalid resolution status"}), 400
+    if not question_id:
+        return jsonify({"error": "question_id is required"}), 400
+
+    doc = chat_col.find_one({"user_id": user_id})
+    if not doc:
+        return jsonify({"error": "Conversation not found"}), 404
+
+    now_ts = datetime.utcnow().isoformat() + "Z"
+    active_chat_id = str(doc.get("active_chat_id") or "")
+    target_chat_id = chat_id or active_chat_id
+
+    norm_active = _normalize_session_messages(doc.get("messages", []), user_id, user_name, active_chat_id)
+    updated_active_msgs, found_in_active = _apply_resolution_to_messages(norm_active, question_id, status_val, now_ts)
+
+    saved_chats = [dict(s) for s in (doc.get("saved_chats") or []) if isinstance(s, dict)]
+    if not saved_chats and norm_active:
+        saved_chats = _upsert_saved_session(
+            [],
+            target_chat_id or f"s-{uuid.uuid4().hex[:8]}",
+            updated_active_msgs if found_in_active else norm_active,
+            now_ts,
+            student_id=user_id,
+            student_name=user_name
+        )
+
+    found_in_saved = False
+    target_conv_status = status_val
+    new_saved_chats = []
+    for s in saved_chats:
+        sc = dict(s)
+        sid = str(sc.get("id") or "")
+        smsgs = _normalize_session_messages(sc.get("messages", []), user_id, user_name, sid)
+        if not target_chat_id or sid == target_chat_id or any(str(m.get("id") or m.get("question_id") or "") == question_id for m in smsgs):
+            smsgs, matched_here = _apply_resolution_to_messages(smsgs, question_id, status_val, now_ts)
+            if matched_here:
+                found_in_saved = True
+                sc["messages"] = smsgs
+                sc["status"] = compute_conversation_status(smsgs)
+                sc["updated_at"] = now_ts
+                sc["last_activity"] = now_ts
+                sc["student_id"] = user_id
+                sc["student_name"] = user_name
+                sc["chat_id"] = sid
+                target_conv_status = sc["status"]
+        new_saved_chats.append(sc)
+
+    if not found_in_active and not found_in_saved:
+        return jsonify({"error": "Question not found in your conversations"}), 404
+
+    final_active_msgs = updated_active_msgs if found_in_active else norm_active
+    if not final_active_msgs and found_in_saved and target_chat_id == active_chat_id:
+        matched_sess = next((s for s in new_saved_chats if str(s.get("id")) == target_chat_id), None)
+        if matched_sess:
+            final_active_msgs = matched_sess.get("messages", [])
+
+    chat_col.update_one(
+        {"user_id": user_id},
+        {
+            "$set": {
+                "student_id": user_id,
+                "student_name": user_name,
+                "user_name": user_name,
+                "messages": final_active_msgs,
+                "saved_chats": new_saved_chats,
+                "updated_at": now_ts
+            }
+        }
+    )
+
+    return jsonify({
+        "active_chat_id": active_chat_id,
+        "chat_id": target_chat_id,
+        "question_id": question_id,
+        "resolution_status": status_val,
+        "conversation_status": target_conv_status,
+        "messages": clean_doc(final_active_msgs),
+        "saved_chats": clean_doc(new_saved_chats),
+        "server_time": now_ts
+    })
+
+
 @chat_bp.route("/api/dashboard-chat/new", methods=["POST"])
 @chat_bp.route("/api/dashboard-chat", methods=["DELETE"])
 def start_new_dashboard_chat():
-    user_id = request.args.get("user_id")
-    if not user_id and request.is_json:
-        user_id = (request.get_json() or {}).get("user_id")
-    user_id = str(user_id or "u-student-1").strip()
+    auth_user, err = require_authenticated_user()
+    if err:
+        return err
+
+    user_id = auth_user["id"]
+    user_name = auth_user.get("name") or "Student"
     now_ts = datetime.utcnow().isoformat() + "Z"
 
     doc = chat_col.find_one({"user_id": user_id})
@@ -202,13 +474,23 @@ def start_new_dashboard_chat():
     old_chat_id = (doc.get("active_chat_id") if doc else None) or f"s-{uuid.uuid4().hex[:8]}"
 
     if old_messages:
-        saved_chats = _upsert_saved_session(saved_chats, old_chat_id, old_messages, now_ts)
+        saved_chats = _upsert_saved_session(
+            saved_chats,
+            old_chat_id,
+            old_messages,
+            now_ts,
+            student_id=user_id,
+            student_name=user_name
+        )
 
     new_chat_id = f"s-{uuid.uuid4().hex[:8]}"
     chat_col.update_one(
         {"user_id": user_id},
         {
             "$set": {
+                "student_id": user_id,
+                "student_name": user_name,
+                "user_name": user_name,
                 "active_chat_id": new_chat_id,
                 "messages": [],
                 "saved_chats": saved_chats,
@@ -225,10 +507,16 @@ def start_new_dashboard_chat():
         "server_time": now_ts
     })
 
+
 @chat_bp.route("/api/dashboard-chat/switch", methods=["POST"])
 def switch_dashboard_chat():
+    auth_user, err = require_authenticated_user()
+    if err:
+        return err
+
     data = request.get_json() or {}
-    user_id = str(data.get("user_id") or "u-student-1").strip()
+    user_id = auth_user["id"]
+    user_name = auth_user.get("name") or "Student"
     target_chat_id = str(data.get("chat_id") or "").strip()
     now_ts = datetime.utcnow().isoformat() + "Z"
 
@@ -240,17 +528,27 @@ def switch_dashboard_chat():
     old_messages = doc.get("messages", [])
     old_chat_id = doc.get("active_chat_id")
     if old_messages and old_chat_id and str(old_chat_id) != target_chat_id:
-        saved_chats = _upsert_saved_session(saved_chats, old_chat_id, old_messages, now_ts)
+        saved_chats = _upsert_saved_session(
+            saved_chats,
+            old_chat_id,
+            old_messages,
+            now_ts,
+            student_id=user_id,
+            student_name=user_name
+        )
 
     target = next((s for s in saved_chats if str(s.get("id")) == target_chat_id), None)
     if not target:
         return jsonify({"error": "Saved chat not found"}), 404
 
-    target_msgs = list(target.get("messages", []))
+    target_msgs = _normalize_session_messages(list(target.get("messages", [])), user_id, user_name, target_chat_id)
     chat_col.update_one(
         {"user_id": user_id},
         {
             "$set": {
+                "student_id": user_id,
+                "student_name": user_name,
+                "user_name": user_name,
                 "active_chat_id": target_chat_id,
                 "messages": target_msgs,
                 "saved_chats": saved_chats,

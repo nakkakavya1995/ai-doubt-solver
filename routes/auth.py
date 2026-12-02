@@ -1,8 +1,9 @@
 import hashlib
 import uuid
 from datetime import datetime
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, session
 from db import clean_doc, users_col
+from routes.auth_helpers import get_authenticated_user, issue_auth_token
 from routes.helpers import trigger_desktop_notification
 
 auth_bp = Blueprint("auth", __name__)
@@ -72,7 +73,7 @@ def auth_google():
 
     clean_user = clean_doc(user)
     clean_user.pop("password", None)
-    token = f"token-{clean_user['id']}-{int(datetime.utcnow().timestamp())}"
+    token = issue_auth_token(clean_user)
     return jsonify({"user": clean_user, "token": token})
 
 @auth_bp.route("/api/auth/login", methods=["POST"])
@@ -90,7 +91,7 @@ def login():
 
     clean_user = clean_doc(user)
     clean_user.pop("password", None)
-    token = f"token-{clean_user['id']}-{int(datetime.utcnow().timestamp())}"
+    token = issue_auth_token(clean_user)
     return jsonify({"user": clean_user, "token": token})
 
 @auth_bp.route("/api/auth/register", methods=["POST"])
@@ -123,7 +124,7 @@ def register():
     users_col.insert_one(new_user)
     clean_user = clean_doc(new_user)
     clean_user.pop("password", None)
-    token = f"token-{user_id}-{int(datetime.utcnow().timestamp())}"
+    token = issue_auth_token(clean_user)
     return jsonify({"user": clean_user, "token": token}), 201
 
 @auth_bp.route("/api/auth/forgot-password", methods=["POST"])
@@ -142,19 +143,15 @@ def forgot_password():
     users_col.update_one({"email": email}, {"$set": {"password": new_password}})
     return jsonify({"message": "Password updated successfully. You can now login."})
 
+@auth_bp.route("/api/auth/logout", methods=["POST"])
+def logout():
+    session.pop("auth_user_id", None)
+    session.pop("auth_role", None)
+    return jsonify({"message": "Logged out"})
+
 @auth_bp.route("/api/auth/me", methods=["GET"])
 def me():
-    auth_header = request.headers.get("Authorization", "")
-    token = auth_header.replace("Bearer ", "").strip()
-    if not token:
-        return jsonify({"error": "Unauthorized"}), 401
-
-    parts = token.split("-")
-    user_id = f"{parts[1]}-{parts[2]}" if len(parts) >= 3 else None
-    user = users_col.find_one({"id": user_id}) if user_id else None
-    if not user:
+    clean_user = get_authenticated_user()
+    if not clean_user:
         return jsonify({"error": "User session expired or invalid"}), 401
-
-    clean_user = clean_doc(user)
-    clean_user.pop("password", None)
     return jsonify({"user": clean_user})
