@@ -7,7 +7,8 @@ var adminChatMonitorState = {
   error: "",
   authRequired: false,
   selectedQuestionId: "",
-  activeConversation: null
+  activeConversation: null,
+  emailTarget: null
 };
 
 function getAdminMonitorHeaders() {
@@ -138,16 +139,20 @@ function renderAdminAiChatsTable() {
     return;
   }
 
-  tbody.innerHTML = items.map(item => {
+  tbody.innerHTML = items.map((item, idx) => {
     const status = normalizeMonitorStatus(item.resolution_status);
     const label = getMonitorStatusLabel(status);
     const qText = String(item.question || "").trim();
     const shortQuestion = qText.length > 90 ? qText.slice(0, 90) + "..." : (qText || "—");
     const dateStr = formatMonitorDate(item.date);
     const lastActStr = formatMonitorDate(item.last_activity);
+    const mailBtnLabel = item.help_email_sent ? "Resend Mail" : "Send Mail";
     return `
       <tr>
-        <td class="admin-chat-student-cell">${escapeHtml(item.student_name || "Student")}</td>
+        <td class="admin-chat-student-cell">
+          <div>${escapeHtml(item.student_name || "Student")}</div>
+          ${item.student_email ? `<div class="admin-chat-last-act">${escapeHtml(item.student_email)}</div>` : ""}
+        </td>
         <td class="admin-chat-id-cell">${escapeHtml(item.student_id || "—")}</td>
         <td class="admin-chat-question-cell">${escapeHtml(shortQuestion)}</td>
         <td class="admin-chat-preview-cell">${escapeHtml(item.ai_preview || "—")}</td>
@@ -157,12 +162,21 @@ function renderAdminAiChatsTable() {
         </td>
         <td>
           <span class="admin-chat-status-badge status-${status}">${label}</span>
+          ${item.help_email_sent ? `<div class="admin-chat-last-act"><span class="admin-chat-mail-sent-tag">✓ Mail Sent</span></div>` : ""}
         </td>
         <td class="text-right">
-          <button type="button" class="btn btn-outline btn-sm"
-            onclick="viewAdminAiConversation('${escapeHtml(item.chat_id)}', '${escapeHtml(item.student_id)}', '${escapeHtml(item.question_id || "")}')">
-            View Conversation
-          </button>
+          <div class="admin-chat-action-group">
+            ${status === "unresolved" ? `
+              <button type="button" class="btn btn-outline btn-sm admin-chat-email-btn"
+                onclick="openAdminHelpEmailFromRow(${idx})">
+                ${mailBtnLabel}
+              </button>
+            ` : ""}
+            <button type="button" class="btn btn-outline btn-sm"
+              onclick="viewAdminAiConversation('${escapeHtml(item.chat_id)}', '${escapeHtml(item.student_id)}', '${escapeHtml(item.question_id || "")}')">
+              View Conversation
+            </button>
+          </div>
         </td>
       </tr>
     `;
@@ -233,6 +247,10 @@ function renderAdminAiChatModalContent(conv, targetQuestionId) {
       <div class="admin-chat-meta-value">${escapeHtml(conv.student_id || "—")}</div>
     </div>
     <div>
+      <div class="admin-chat-meta-label">Student Email</div>
+      <div class="admin-chat-meta-value">${escapeHtml(conv.student_email || "—")}</div>
+    </div>
+    <div>
       <div class="admin-chat-meta-label">Chat ID</div>
       <div class="admin-chat-meta-value">${escapeHtml(conv.chat_id || "—")}</div>
     </div>
@@ -258,7 +276,7 @@ function renderAdminAiChatModalContent(conv, targetQuestionId) {
     return;
   }
 
-  threadEl.innerHTML = messages.map(m => {
+  threadEl.innerHTML = messages.map((m, msgIdx) => {
     const isStudent = m.sender === "student";
     const msgQid = String(m.question_id || m.id || "");
     const status = normalizeMonitorStatus(m.resolution_status);
@@ -279,7 +297,16 @@ function renderAdminAiChatModalContent(conv, targetQuestionId) {
         ${!isStudent ? `
           <div class="admin-chat-bubble-foot">
             <span class="admin-chat-meta-label">Student Resolution Status</span>
-            <span class="admin-chat-status-badge status-${status}">${getMonitorStatusLabel(status)}</span>
+            <div class="admin-chat-bubble-foot-actions">
+              <span class="admin-chat-status-badge status-${status}">${getMonitorStatusLabel(status)}</span>
+              ${m.help_email_sent ? `<span class="admin-chat-mail-sent-tag">✓ Mail Sent</span>` : ""}
+              ${status === "unresolved" ? `
+                <button type="button" class="btn btn-outline btn-sm admin-chat-email-btn"
+                  onclick="openAdminHelpEmailFromModal(${msgIdx})">
+                  ${m.help_email_sent ? "Resend Mail" : "Send Help Email"}
+                </button>
+              ` : ""}
+            </div>
           </div>
         ` : ""}
       </div>
@@ -364,3 +391,136 @@ window.loadAdminAiChats = loadAdminAiChats;
 window.setAdminAiChatStatusFilter = setAdminAiChatStatusFilter;
 window.filterAdminAiChats = filterAdminAiChats;
 window.viewAdminAiConversation = viewAdminAiConversation;
+
+function openAdminHelpEmailModal(target) {
+  if (!target) return;
+  adminChatMonitorState.emailTarget = target;
+
+  const recipientEl = document.getElementById("adminHelpEmailRecipient");
+  const qEl = document.getElementById("adminHelpEmailQuestionPreview");
+  const subjEl = document.getElementById("adminHelpEmailSubject");
+  const msgEl = document.getElementById("adminHelpEmailMessage");
+  const statusEl = document.getElementById("adminHelpEmailStatusBox");
+  const btn = document.getElementById("btnAdminSendHelpEmail");
+
+  if (recipientEl) {
+    const mailPart = target.student_email ? ` (${target.student_email})` : " (email lookup via student account)";
+    recipientEl.textContent = `${target.student_name || "Student"}${mailPart}`;
+  }
+  if (qEl) qEl.textContent = target.question || "Unresolved AI Study Chat question";
+  if (subjEl) subjEl.value = "Update on Your AI Study Chat Question - AI Doubt Solver";
+  if (msgEl) {
+    msgEl.value = "Sorry for the inconvenience. There was an error on the AI side while answering your question. We are reviewing it and will solve it as soon as possible.";
+  }
+  if (statusEl) {
+    statusEl.className = "admin-email-status-box hidden";
+    statusEl.textContent = "";
+  }
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = "Send Email";
+  }
+
+  openModal("adminSendHelpEmailModal");
+}
+
+function openAdminHelpEmailFromRow(rowIdx) {
+  const item = Array.isArray(adminChatMonitorState.items) ? adminChatMonitorState.items[rowIdx] : null;
+  if (!item) return;
+  openAdminHelpEmailModal({
+    student_id: item.student_id,
+    student_name: item.student_name,
+    student_email: item.student_email,
+    chat_id: item.chat_id,
+    question_id: item.question_id,
+    question: item.question
+  });
+}
+
+function openAdminHelpEmailFromModal(msgIdx) {
+  const conv = adminChatMonitorState.activeConversation;
+  if (!conv || !Array.isArray(conv.messages)) return;
+  const aiMsg = conv.messages[msgIdx];
+  if (!aiMsg) return;
+  const qid = String(aiMsg.question_id || "");
+  const qMsg = conv.messages.find(m => m.sender === "student" && String(m.id || m.question_id || "") === qid)
+    || conv.messages.slice(0, msgIdx).reverse().find(m => m.sender === "student");
+
+  openAdminHelpEmailModal({
+    student_id: conv.student_id,
+    student_name: conv.student_name,
+    student_email: conv.student_email,
+    chat_id: conv.chat_id,
+    question_id: qid || (qMsg ? (qMsg.id || qMsg.question_id || "") : ""),
+    question: qMsg ? qMsg.text : (conv.title || "")
+  });
+}
+
+async function submitAdminHelpEmail(e) {
+  if (e) e.preventDefault();
+  const target = adminChatMonitorState.emailTarget;
+  if (!target) return;
+
+  const subjEl = document.getElementById("adminHelpEmailSubject");
+  const msgEl = document.getElementById("adminHelpEmailMessage");
+  const statusEl = document.getElementById("adminHelpEmailStatusBox");
+  const btn = document.getElementById("btnAdminSendHelpEmail");
+
+  const subject = subjEl ? subjEl.value.trim() : "";
+  const message = msgEl ? msgEl.value.trim() : "";
+  if (!message) return;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Sending...";
+  }
+  if (statusEl) {
+    statusEl.className = "admin-email-status-box hidden";
+    statusEl.textContent = "";
+  }
+
+  try {
+    const res = await fetch("/api/admin/ai-chats/send-email", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAdminMonitorHeaders()
+      },
+      body: JSON.stringify({
+        student_id: target.student_id,
+        chat_id: target.chat_id,
+        question_id: target.question_id,
+        question: target.question,
+        subject: subject,
+        message: message
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error((data && data.error) || "Failed to send email via SMTP.");
+    }
+    if (statusEl) {
+      statusEl.className = "admin-email-status-box success";
+      statusEl.textContent = data.message || "Email sent successfully.";
+    }
+    loadAdminAiChats();
+    if (adminChatMonitorState.activeConversation && adminChatMonitorState.activeConversation.chat_id === target.chat_id) {
+      viewAdminAiConversation(target.chat_id, target.student_id, target.question_id);
+    }
+    setTimeout(() => closeModal("adminSendHelpEmailModal"), 1200);
+  } catch (err) {
+    if (statusEl) {
+      statusEl.className = "admin-email-status-box error";
+      statusEl.textContent = (err && err.message) || "Unable to send email.";
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Send Email";
+    }
+  }
+}
+
+window.openAdminHelpEmailFromRow = openAdminHelpEmailFromRow;
+window.openAdminHelpEmailFromModal = openAdminHelpEmailFromModal;
+window.submitAdminHelpEmail = submitAdminHelpEmail;

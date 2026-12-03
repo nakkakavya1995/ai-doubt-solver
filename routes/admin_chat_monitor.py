@@ -1,5 +1,9 @@
+import smtplib
+import uuid
+from datetime import datetime
 from flask import Blueprint, jsonify, render_template, request
-from db import clean_doc, users_col
+from db import clean_doc, notifications_col, users_col
+from email_service import build_unresolved_help_email, send_smtp_email
 from routes.auth_helpers import require_admin_user
 from routes.chat import (
     _normalize_session_messages,
@@ -28,6 +32,7 @@ def _user_lookup_map():
 def _collect_student_sessions(doc, user_map):
     student_id = str(doc.get("student_id") or doc.get("user_id") or "").strip()
     user_info = user_map.get(student_id) or {}
+    student_email = str(user_info.get("email") or doc.get("student_email") or "").strip()
     student_name = str(
         user_info.get("name")
         or doc.get("student_name")
@@ -59,6 +64,7 @@ def _collect_student_sessions(doc, user_map):
             "chat_id": cid,
             "student_id": student_id,
             "student_name": student_name,
+            "student_email": student_email,
             "title": raw_sess.get("title") or "Study Conversation",
             "messages": msgs,
             "status": compute_conversation_status(msgs),
@@ -79,6 +85,7 @@ def _collect_student_sessions(doc, user_map):
                 "chat_id": cid,
                 "student_id": student_id,
                 "student_name": student_name,
+                "student_email": student_email,
                 "title": (existing.get("title") if existing else None) or str(norm_active[0].get("text") or "Study Conversation")[:46],
                 "messages": norm_active,
                 "status": compute_conversation_status(norm_active),
@@ -104,6 +111,7 @@ def _extract_question_rows(session):
             row = {
                 "student_id": session.get("student_id") or "",
                 "student_name": session.get("student_name") or "Student",
+                "student_email": session.get("student_email") or "",
                 "chat_id": session.get("chat_id") or "",
                 "conversation_title": session.get("title") or "Study Conversation",
                 "conversation_status": session.get("status") or "pending",
@@ -116,6 +124,8 @@ def _extract_question_rows(session):
                 "last_activity": str(session.get("last_activity") or msg.get("timestamp") or ""),
                 "resolution_status": normalize_resolution_status(msg.get("resolution_status")),
                 "resolved_at": msg.get("resolved_at"),
+                "help_email_sent": bool(msg.get("help_email_sent")),
+                "help_email_sent_at": msg.get("help_email_sent_at"),
                 "message_count": len(msgs),
             }
             pairs.append(row)
@@ -140,6 +150,9 @@ def _extract_question_rows(session):
                     target["resolution_status"] = normalize_resolution_status(msg.get("resolution_status"))
                 if msg.get("resolved_at") and not target.get("resolved_at"):
                     target["resolved_at"] = msg.get("resolved_at")
+                if msg.get("help_email_sent") and not target.get("help_email_sent"):
+                    target["help_email_sent"] = True
+                    target["help_email_sent_at"] = msg.get("help_email_sent_at")
 
     return pairs
 
@@ -214,3 +227,117 @@ def admin_get_ai_chat_detail(chat_id):
                 return jsonify({"conversation": clean_doc(sess)})
 
     return jsonify({"error": "Conversation not found"}), 404
+
+
+def _mark_help_email_sent_on_messages(messages, question_id, sent_at, to_email, admin_name):
+    updated = []
+    matched = False
+    for raw in (messages or []):
+        m = dict(raw)
+        is_q = m.get("sender") == "student" and str(m.get("id") or m.get("question_id") or "") == str(question_id)
+        is_a = m.get("sender") == "ai" and str(m.get("question_id") or "") == str(question_id)
+        if question_id and (is_q or is_a):
+            m["help_email_sent"] = True
+            m["help_email_sent_at"] = sent_at
+            m["help_email_to"] = to_email
+            m["help_email_by"] = admin_name
+            matched = True
+        updated.append(m)
+    return updated, matched
+
+
+@admin_chat_monitor_bp.route("/api/admin/ai-chats/send-email", methods=["POST"])
+def admin_send_help_email():
+    admin_user, err = require_admin_user()
+    if err:
+        return err
+
+    data = request.get_json() or {}
+    student_id = str(data.get("student_id") or "").strip()
+    chat_id = str(data.get("chat_id") or "").strip()
+    question_id = str(data.get("question_id") or "").strip()
+    question_text = str(data.get("question") or "").strip()
+    subject = str(data.get("subject") or "").strip() or "Update on Your AI Study Chat Question - AI Doubt Solver"
+    custom_message = str(data.get("message") or "").strip()
+
+    if not student_id:
+        return jsonify({"error": "student_id is required"}), 400
+
+    student = users_col.find_one({"id": student_id})
+    if not student:
+        return jsonify({"error": "Student account not found"}), 404
+
+    to_email = str(student.get("email") or "").strip()
+    student_name = str(student.get("name") or "Student").strip()
+    if not to_email or "@" not in to_email:
+        return jsonify({"error": "Valid email address not found for this student"}), 404
+
+    email_body = build_unresolved_help_email(student_name, question_text, custom_message)
+
+    try:
+        send_smtp_email(to_email=to_email, subject=subject, body=email_body)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except smtplib.SMTPAuthenticationError:
+        return jsonify({"error": "SMTP authentication failed. Check MAIL_USERNAME and Gmail App Password (MAIL_PASSWORD)."}), 502
+    except smtplib.SMTPException as exc:
+        return jsonify({"error": f"SMTP error while sending email: {exc}"}), 502
+    except Exception as exc:
+        return jsonify({"error": f"Failed to send email: {exc}"}), 502
+
+    sent_at = datetime.utcnow().isoformat() + "Z"
+    admin_name = str(admin_user.get("name") or "Administrator").strip()
+
+    doc = chat_col.find_one({"user_id": student_id})
+    if doc and question_id:
+        active_msgs = doc.get("messages") or []
+        updated_active, matched_active = _mark_help_email_sent_on_messages(
+            active_msgs, question_id, sent_at, to_email, admin_name
+        )
+        saved_chats = []
+        matched_saved = False
+        for s in (doc.get("saved_chats") or []):
+            if not isinstance(s, dict):
+                continue
+            sc = dict(s)
+            if not chat_id or str(sc.get("id")) == chat_id or any(
+                str(m.get("id") or m.get("question_id") or "") == question_id for m in (sc.get("messages") or [])
+            ):
+                smsgs, m_here = _mark_help_email_sent_on_messages(
+                    sc.get("messages") or [], question_id, sent_at, to_email, admin_name
+                )
+                if m_here:
+                    sc["messages"] = smsgs
+                    matched_saved = True
+            saved_chats.append(sc)
+        if matched_active or matched_saved:
+            chat_col.update_one(
+                {"user_id": student_id},
+                {
+                    "$set": {
+                        "messages": updated_active if matched_active else active_msgs,
+                        "saved_chats": saved_chats,
+                        "updated_at": sent_at,
+                    }
+                }
+            )
+
+    notifications_col.insert_one({
+        "id": f"n-{uuid.uuid4().hex[:8]}",
+        "user_id": student_id,
+        "title": "Support Update From Admin",
+        "message": f"An email update was sent to {to_email} regarding your unresolved AI chat question.",
+        "read": False,
+        "timestamp": sent_at,
+        "link": "/#dashboardAiChatSection"
+    })
+
+    return jsonify({
+        "message": f"Help email sent via SMTP to {to_email}",
+        "to_email": to_email,
+        "sent_at": sent_at,
+        "chat_id": chat_id,
+        "question_id": question_id,
+    })
