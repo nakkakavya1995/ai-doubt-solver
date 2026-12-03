@@ -141,7 +141,7 @@ def _derive_chat_title(messages, fallback="Study Conversation"):
     return fallback
 
 
-def _upsert_saved_session(saved_chats, chat_id, messages, now_ts, title=None, student_id="", student_name=""):
+def _upsert_saved_session(saved_chats, chat_id, messages, now_ts, title=None, student_id="", student_name="", student_email=""):
     sessions = [dict(s) for s in (saved_chats or []) if isinstance(s, dict) and s.get("id")]
     if not messages:
         return sessions
@@ -149,6 +149,7 @@ def _upsert_saved_session(saved_chats, chat_id, messages, now_ts, title=None, st
     existing = sessions[existing_idx] if existing_idx is not None else {}
     s_uid = student_id or existing.get("student_id") or ""
     s_uname = student_name or existing.get("student_name") or "Student"
+    s_uemail = student_email or existing.get("student_email") or ""
     normalized_msgs = _normalize_session_messages(messages, s_uid, s_uname, chat_id)
     resolved_title = title or existing.get("title") or _derive_chat_title(normalized_msgs)
     last_msg_ts = str(normalized_msgs[-1].get("timestamp") or now_ts) if normalized_msgs else now_ts
@@ -157,6 +158,7 @@ def _upsert_saved_session(saved_chats, chat_id, messages, now_ts, title=None, st
         "chat_id": chat_id,
         "student_id": s_uid,
         "student_name": s_uname,
+        "student_email": s_uemail,
         "title": resolved_title,
         "messages": normalized_msgs,
         "status": compute_conversation_status(normalized_msgs),
@@ -265,6 +267,7 @@ def send_dashboard_chat():
     data = request.get_json() or {}
     user_id = auth_user["id"]
     user_name = auth_user.get("name") or "Student"
+    user_email = str(auth_user.get("email") or "").strip().lower()
     message = str(data.get("message") or "").strip()
     req_chat_id = str(data.get("chat_id") or "").strip()
 
@@ -329,7 +332,8 @@ def send_dashboard_chat():
         new_messages,
         ai_ts,
         student_id=user_id,
-        student_name=user_name
+        student_name=user_name,
+        student_email=user_email
     )
 
     if doc:
@@ -339,6 +343,7 @@ def send_dashboard_chat():
                 "$set": {
                     "student_id": user_id,
                     "student_name": user_name,
+                    "student_email": user_email,
                     "active_chat_id": active_chat_id,
                     "messages": new_messages,
                     "saved_chats": updated_saved,
@@ -354,6 +359,7 @@ def send_dashboard_chat():
             "student_id": user_id,
             "user_name": user_name,
             "student_name": user_name,
+            "student_email": user_email,
             "active_chat_id": active_chat_id,
             "messages": new_messages,
             "saved_chats": updated_saved,

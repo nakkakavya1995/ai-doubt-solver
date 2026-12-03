@@ -503,6 +503,8 @@ async function submitAdminHelpEmail(e) {
       },
       body: JSON.stringify({
         student_id: target.student_id,
+        student_name: target.student_name || "",
+        student_email: target.student_email || "",
         chat_id: target.chat_id,
         question_id: target.question_id,
         question: target.question,

@@ -1,8 +1,9 @@
 import smtplib
 import uuid
 from datetime import datetime
+from bson import ObjectId
 from flask import Blueprint, jsonify, render_template, request
-from db import clean_doc, notifications_col, users_col
+from db import clean_doc, is_mongo_alive, notifications_col, raw_db, users_col
 from email_service import build_unresolved_help_email, send_smtp_email
 from routes.auth_helpers import require_admin_user
 from routes.chat import (
@@ -21,12 +22,77 @@ def page_admin_ai_chats():
 
 
 def _user_lookup_map():
+    users_col.pull_from_mongo()
     lookup = {}
     for u in users_col.find({}, {"password": 0}):
         uid = str(u.get("id") or "")
         if uid:
             lookup[uid] = u
+        oid = str(u.get("_id") or "")
+        if oid and oid not in lookup:
+            lookup[oid] = u
     return lookup
+
+
+def _resolve_student_contact(student_id, chat_id="", req_email="", req_name=""):
+    users_col.pull_from_mongo()
+    chat_col.pull_from_mongo()
+
+    candidates = []
+    if student_id:
+        candidates.append(users_col.find_one({"id": student_id}))
+        candidates.append(users_col.find_one({"_id": student_id}))
+        if is_mongo_alive():
+            try:
+                mongo_query = [{"id": student_id}]
+                if ObjectId.is_valid(student_id):
+                    mongo_query.append({"_id": ObjectId(student_id)})
+                candidates.append(raw_db["users"].find_one({"$or": mongo_query}))
+            except Exception:
+                pass
+    if req_email and "@" in req_email:
+        candidates.append(users_col.find_one({"email": req_email.lower()}))
+        if is_mongo_alive():
+            try:
+                candidates.append(raw_db["users"].find_one({"email": req_email.lower()}))
+            except Exception:
+                pass
+    if req_name:
+        candidates.append(users_col.find_one({"name": req_name}))
+
+    for student in candidates:
+        if isinstance(student, dict):
+            email = str(student.get("email") or "").strip()
+            name = str(student.get("name") or req_name or "Student").strip()
+            if email and "@" in email:
+                return email, name
+
+    chat_doc = None
+    if student_id:
+        chat_doc = chat_col.find_one({"$or": [{"user_id": student_id}, {"student_id": student_id}]})
+    if not chat_doc and chat_id:
+        for d in chat_col.find({}):
+            if str(d.get("active_chat_id") or "") == chat_id or any(
+                str(s.get("id") or "") == chat_id for s in (d.get("saved_chats") or []) if isinstance(s, dict)
+            ):
+                chat_doc = d
+                break
+
+    if isinstance(chat_doc, dict):
+        doc_email = str(chat_doc.get("student_email") or "").strip()
+        doc_name = str(chat_doc.get("student_name") or chat_doc.get("user_name") or req_name or "Student").strip()
+        if not doc_email and chat_id:
+            for s in (chat_doc.get("saved_chats") or []):
+                if isinstance(s, dict) and str(s.get("id") or "") == chat_id and s.get("student_email"):
+                    doc_email = str(s.get("student_email") or "").strip()
+                    break
+        if doc_email and "@" in doc_email:
+            return doc_email, doc_name
+
+    if req_email and "@" in req_email:
+        return req_email.strip(), (req_name or "Student")
+
+    return "", (req_name or "Student")
 
 
 def _collect_student_sessions(doc, user_map):
@@ -257,18 +323,20 @@ def admin_send_help_email():
     chat_id = str(data.get("chat_id") or "").strip()
     question_id = str(data.get("question_id") or "").strip()
     question_text = str(data.get("question") or "").strip()
+    req_email = str(data.get("student_email") or "").strip()
+    req_name = str(data.get("student_name") or "").strip()
     subject = str(data.get("subject") or "").strip() or "Update on Your AI Study Chat Question - AI Doubt Solver"
     custom_message = str(data.get("message") or "").strip()
 
-    if not student_id:
+    if not student_id and not req_email:
         return jsonify({"error": "student_id is required"}), 400
 
-    student = users_col.find_one({"id": student_id})
-    if not student:
-        return jsonify({"error": "Student account not found"}), 404
-
-    to_email = str(student.get("email") or "").strip()
-    student_name = str(student.get("name") or "Student").strip()
+    to_email, student_name = _resolve_student_contact(
+        student_id=student_id,
+        chat_id=chat_id,
+        req_email=req_email,
+        req_name=req_name,
+    )
     if not to_email or "@" not in to_email:
         return jsonify({"error": "Valid email address not found for this student"}), 404
 
