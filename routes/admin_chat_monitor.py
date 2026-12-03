@@ -292,7 +292,7 @@ def admin_send_help_email():
         }), 502
     except OSError as exc:
         return jsonify({
-            "error": f"Outbound SMTP connection failed ({exc}). Cloud hosting (such as Render free tier) blocks SMTP ports 587/465; use 'Open in Gmail' below or run locally.",
+            "error": f"Outbound SMTP connection failed ({exc}). Render free tier blocks ports 587/465; set BREVO_API_KEY or MAIL_WEBHOOK_URL in Render Environment Variables for HTTPS port 443 delivery, or click 'Open in Gmail' below.",
             "smtp_blocked": True,
             "to_email": to_email,
             "email_subject": subject,

@@ -3,6 +3,7 @@ import smtplib
 import socket
 import ssl
 from email.message import EmailMessage
+import requests
 
 
 def get_smtp_config():
@@ -55,6 +56,78 @@ def build_unresolved_help_email(student_name, question_text="", custom_message="
     )
 
 
+def _send_via_https_api(to_email, subject, body, sender_email):
+    webhook_url = (os.getenv("MAIL_WEBHOOK_URL") or "").strip()
+    if webhook_url:
+        resp = requests.post(
+            webhook_url,
+            json={"to": to_email, "subject": subject, "body": body, "from": sender_email},
+            timeout=10,
+        )
+        if 200 <= resp.status_code < 300:
+            return "webhook"
+        raise RuntimeError(f"Mail webhook returned HTTP {resp.status_code}")
+
+    brevo_key = (os.getenv("BREVO_API_KEY") or "").strip()
+    if brevo_key:
+        sender_addr = sender_email or (os.getenv("BREVO_SENDER_EMAIL") or "").strip()
+        if not sender_addr:
+            raise ValueError("MAIL_DEFAULT_SENDER or MAIL_USERNAME is required for Brevo")
+        resp = requests.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={"api-key": brevo_key, "Content-Type": "application/json"},
+            json={
+                "sender": {"name": "AI Doubt Solver Support", "email": sender_addr},
+                "to": [{"email": to_email}],
+                "subject": subject,
+                "textContent": body,
+            },
+            timeout=10,
+        )
+        if 200 <= resp.status_code < 300:
+            return "brevo"
+        raise RuntimeError(f"Brevo API error ({resp.status_code}): {resp.text[:180]}")
+
+    resend_key = (os.getenv("RESEND_API_KEY") or "").strip()
+    if resend_key:
+        sender_addr = (os.getenv("RESEND_FROM") or sender_email or "onboarding@resend.dev").strip()
+        resp = requests.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
+            json={
+                "from": sender_addr,
+                "to": [to_email],
+                "subject": subject,
+                "text": body,
+            },
+            timeout=10,
+        )
+        if 200 <= resp.status_code < 300:
+            return "resend"
+        raise RuntimeError(f"Resend API error ({resp.status_code}): {resp.text[:180]}")
+
+    sendgrid_key = (os.getenv("SENDGRID_API_KEY") or "").strip()
+    if sendgrid_key:
+        if not sender_email:
+            raise ValueError("MAIL_DEFAULT_SENDER or MAIL_USERNAME is required for SendGrid")
+        resp = requests.post(
+            "https://api.sendgrid.com/v3/mail/send",
+            headers={"Authorization": f"Bearer {sendgrid_key}", "Content-Type": "application/json"},
+            json={
+                "personalizations": [{"to": [{"email": to_email}]}],
+                "from": {"email": sender_email},
+                "subject": subject,
+                "content": [{"type": "text/plain", "value": body}],
+            },
+            timeout=10,
+        )
+        if 200 <= resp.status_code < 300:
+            return "sendgrid"
+        raise RuntimeError(f"SendGrid API error ({resp.status_code}): {resp.text[:180]}")
+
+    return None
+
+
 def _resolve_ipv4_hosts(host, port):
     try:
         infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
@@ -63,14 +136,14 @@ def _resolve_ipv4_hosts(host, port):
             ip = item[4][0]
             if ip not in ips:
                 ips.append(ip)
-        return ips or [host]
+        return ips[:2] if ips else [host]
     except OSError:
         return [host]
 
 
 def _deliver_via_smtp_attempt(host, ip_addr, port, use_ssl, use_tls, username, password, msg):
     ctx = ssl.create_default_context()
-    server = smtplib.SMTP_SSL(timeout=12, context=ctx) if use_ssl else smtplib.SMTP(timeout=12)
+    server = smtplib.SMTP_SSL(timeout=4, context=ctx) if use_ssl else smtplib.SMTP(timeout=4)
     server._host = host
     try:
         server.connect(ip_addr, port)
@@ -96,14 +169,21 @@ def send_smtp_email(to_email, subject, body):
         raise ValueError("Valid student email address is required")
 
     cfg = get_smtp_config()
+    subj_str = str(subject or "Update on Your AI Study Chat Question - AI Doubt Solver").strip()
+    body_str = str(body or "").strip()
+
+    provider = _send_via_https_api(recipient, subj_str, body_str, cfg["sender"])
+    if provider:
+        return provider
+
     if not cfg["username"] or not cfg["password"]:
         raise RuntimeError("SMTP credentials (MAIL_USERNAME and MAIL_PASSWORD) are not configured")
 
     msg = EmailMessage()
-    msg["Subject"] = str(subject or "Update on Your AI Study Chat Question - AI Doubt Solver").strip()
+    msg["Subject"] = subj_str
     msg["From"] = cfg["sender"]
     msg["To"] = recipient
-    msg.set_content(str(body or "").strip())
+    msg.set_content(body_str)
 
     attempts = [(cfg["port"], cfg["use_ssl"], cfg["use_tls"])]
     if cfg["port"] == 587:
@@ -125,7 +205,7 @@ def send_smtp_email(to_email, subject, body):
                     cfg["password"],
                     msg,
                 )
-                return
+                return f"smtp:{port}"
             except smtplib.SMTPAuthenticationError:
                 raise
             except (OSError, smtplib.SMTPException) as exc:
@@ -133,3 +213,4 @@ def send_smtp_email(to_email, subject, body):
 
     if last_os_err:
         raise last_os_err
+    return "smtp"
