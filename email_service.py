@@ -64,6 +64,9 @@ def _send_via_https_api(to_email, subject, body, sender_email):
             json={"to": to_email, "subject": subject, "body": body, "from": sender_email},
             timeout=10,
         )
+        body_lower = (resp.text or "").lstrip().lower()
+        if "<!doctype" in body_lower or "<html" in body_lower or "accounts.google.com" in str(resp.url or "").lower():
+            raise RuntimeError("Mail webhook returned an HTML/login page. Set Google Apps Script 'Who has access' to 'Anyone' and redeploy.")
         if 200 <= resp.status_code < 300:
             return "webhook"
         raise RuntimeError(f"Mail webhook returned HTTP {resp.status_code}")

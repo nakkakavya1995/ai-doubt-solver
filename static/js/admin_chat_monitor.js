@@ -24,6 +24,21 @@ function getAdminMonitorHeaders() {
   return headers;
 }
 
+async function parseAdminJsonSafe(res) {
+  const raw = await res.text();
+  try {
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    const trimmed = String(raw || "").trim().toLowerCase();
+    const isHtml = trimmed.startsWith("<!doctype") || trimmed.startsWith("<html");
+    return {
+      error: isHtml
+        ? `Server returned an HTML page (HTTP ${res.status}). If Render is deploying or waking up, wait a moment and try again.`
+        : `Invalid response from server (HTTP ${res.status}).`
+    };
+  }
+}
+
 function normalizeMonitorStatus(val) {
   const s = String(val || "").toLowerCase().trim();
   if (s === "resolved" || s === "unresolved") return s;
@@ -213,7 +228,7 @@ async function loadAdminAiChats() {
       renderAdminAiChatsTable();
       return;
     }
-    const data = await res.json();
+    const data = await parseAdminJsonSafe(res);
     if (!res.ok) {
       throw new Error((data && data.error) || "Failed to load AI chat conversations.");
     }
@@ -332,7 +347,7 @@ async function viewAdminAiConversation(chatId, studentId, questionId) {
     const res = await fetch(`/api/admin/ai-chats/${encodeURIComponent(chatId)}${qs ? "?" + qs : ""}`, {
       headers: getAdminMonitorHeaders()
     });
-    const data = await res.json();
+    const data = await parseAdminJsonSafe(res);
     if (!res.ok || !data.conversation) {
       throw new Error((data && data.error) || "Conversation could not be loaded.");
     }
@@ -495,7 +510,7 @@ async function submitAdminHelpEmail(e) {
         message: message
       })
     });
-    const data = await res.json();
+    const data = await parseAdminJsonSafe(res);
     if (!res.ok) {
       if (statusEl) {
         statusEl.className = "admin-email-status-box error";
