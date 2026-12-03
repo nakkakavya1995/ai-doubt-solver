@@ -283,7 +283,21 @@ def admin_send_help_email():
     except smtplib.SMTPAuthenticationError:
         return jsonify({"error": "SMTP authentication failed. Check MAIL_USERNAME and Gmail App Password (MAIL_PASSWORD)."}), 502
     except smtplib.SMTPException as exc:
-        return jsonify({"error": f"SMTP error while sending email: {exc}"}), 502
+        return jsonify({
+            "error": f"SMTP error while sending email: {exc}",
+            "smtp_blocked": True,
+            "to_email": to_email,
+            "email_subject": subject,
+            "email_body": email_body,
+        }), 502
+    except OSError as exc:
+        return jsonify({
+            "error": f"Outbound SMTP connection failed ({exc}). Cloud hosting (such as Render free tier) blocks SMTP ports 587/465; use 'Open in Gmail' below or run locally.",
+            "smtp_blocked": True,
+            "to_email": to_email,
+            "email_subject": subject,
+            "email_body": email_body,
+        }), 502
     except Exception as exc:
         return jsonify({"error": f"Failed to send email: {exc}"}), 502
 

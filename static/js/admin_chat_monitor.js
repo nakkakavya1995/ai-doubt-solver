@@ -497,7 +497,24 @@ async function submitAdminHelpEmail(e) {
     });
     const data = await res.json();
     if (!res.ok) {
-      throw new Error((data && data.error) || "Failed to send email via SMTP.");
+      if (statusEl) {
+        statusEl.className = "admin-email-status-box error";
+        const errMsg = escapeHtml((data && data.error) || "Failed to send email via SMTP.");
+        if (data && data.smtp_blocked && data.to_email) {
+          const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(data.to_email)}&su=${encodeURIComponent(data.email_subject || subject)}&body=${encodeURIComponent(data.email_body || message)}`;
+          const mailtoUrl = `mailto:${encodeURIComponent(data.to_email)}?subject=${encodeURIComponent(data.email_subject || subject)}&body=${encodeURIComponent(data.email_body || message)}`;
+          statusEl.innerHTML = `
+            <div>${errMsg}</div>
+            <div class="admin-email-fallback-links">
+              <a class="btn btn-primary btn-sm" href="${escapeHtml(gmailUrl)}" target="_blank" rel="noopener noreferrer">Open in Gmail ↗</a>
+              <a class="btn btn-outline btn-sm" href="${escapeHtml(mailtoUrl)}">Default Mail App</a>
+            </div>
+          `;
+        } else {
+          statusEl.textContent = (data && data.error) || "Failed to send email via SMTP.";
+        }
+      }
+      return;
     }
     if (statusEl) {
       statusEl.className = "admin-email-status-box success";

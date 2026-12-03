@@ -359,3 +359,11 @@
   color: #b91c1c;
   border: 1px solid rgba(239, 68, 68, 0.35);
 }
+
+.admin-email-fallback-links {
+  margin-top: 0.65rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}

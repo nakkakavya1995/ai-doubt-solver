@@ -1,5 +1,7 @@
 import os
 import smtplib
+import socket
+import ssl
 from email.message import EmailMessage
 
 
@@ -53,6 +55,41 @@ def build_unresolved_help_email(student_name, question_text="", custom_message="
     )
 
 
+def _resolve_ipv4_hosts(host, port):
+    try:
+        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+        ips = []
+        for item in infos:
+            ip = item[4][0]
+            if ip not in ips:
+                ips.append(ip)
+        return ips or [host]
+    except OSError:
+        return [host]
+
+
+def _deliver_via_smtp_attempt(host, ip_addr, port, use_ssl, use_tls, username, password, msg):
+    ctx = ssl.create_default_context()
+    server = smtplib.SMTP_SSL(timeout=12, context=ctx) if use_ssl else smtplib.SMTP(timeout=12)
+    server._host = host
+    try:
+        server.connect(ip_addr, port)
+        server.ehlo()
+        if not use_ssl and use_tls:
+            server.starttls(context=ctx)
+            server.ehlo()
+        server.login(username, password)
+        server.send_message(msg)
+    finally:
+        try:
+            server.quit()
+        except Exception:
+            try:
+                server.close()
+            except Exception:
+                pass
+
+
 def send_smtp_email(to_email, subject, body):
     recipient = str(to_email or "").strip()
     if not recipient or "@" not in recipient:
@@ -68,15 +105,31 @@ def send_smtp_email(to_email, subject, body):
     msg["To"] = recipient
     msg.set_content(str(body or "").strip())
 
-    if cfg["use_ssl"]:
-        with smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=15) as server:
-            server.login(cfg["username"], cfg["password"])
-            server.send_message(msg)
-    else:
-        with smtplib.SMTP(cfg["host"], cfg["port"], timeout=15) as server:
-            server.ehlo()
-            if cfg["use_tls"]:
-                server.starttls()
-                server.ehlo()
-            server.login(cfg["username"], cfg["password"])
-            server.send_message(msg)
+    attempts = [(cfg["port"], cfg["use_ssl"], cfg["use_tls"])]
+    if cfg["port"] == 587:
+        attempts.append((465, True, False))
+    elif cfg["port"] == 465:
+        attempts.append((587, False, True))
+
+    last_os_err = None
+    for port, use_ssl, use_tls in attempts:
+        for ip_addr in _resolve_ipv4_hosts(cfg["host"], port):
+            try:
+                _deliver_via_smtp_attempt(
+                    cfg["host"],
+                    ip_addr,
+                    port,
+                    use_ssl,
+                    use_tls,
+                    cfg["username"],
+                    cfg["password"],
+                    msg,
+                )
+                return
+            except smtplib.SMTPAuthenticationError:
+                raise
+            except (OSError, smtplib.SMTPException) as exc:
+                last_os_err = exc
+
+    if last_os_err:
+        raise last_os_err
