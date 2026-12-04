@@ -86,19 +86,22 @@ def _normalize_session_messages(messages, student_id="", student_name="", chat_i
 
 
 def _build_casual_greeting_reply(message, user_name="Student"):
-    first_name = str(user_name or "").strip().split(" ")[0]
     norm = " ".join(str(message or "").lower().strip().rstrip("!?. ").split())
     if any(w in norm for w in ("thank", "thx", "ty")):
-        return "You're welcome! Let me know if you need anything else."
+        return "You're welcome!"
     if any(w in norm for w in ("bye", "goodbye", "see ya", "see you", "take care")):
-        return "Goodbye! Feel free to message anytime."
+        return "Bye!"
     if "how are" in norm or "how r u" in norm or "how do you do" in norm:
-        return "I'm doing well, thanks! How can I help you today?"
+        return "I'm good, thanks! How are you?"
+    if any(g in norm for g in ("good morning", "good afternoon", "good evening", "good night")):
+        return norm.capitalize()
     if any(w in norm for w in ("ok", "okay", "k", "kk", "alright", "fine", "sure", "got it", "understood", "noted", "cool", "great", "nice", "awesome")):
-        return "Got it! Let me know whenever you want to continue."
-    greet = "Hello" if norm.startswith("hello") else ("Hey" if norm.startswith("hey") else "Hi")
-    name_part = f" {first_name}" if first_name and first_name.lower() != "student" else ""
-    return f"{greet}{name_part}! How can I help you today?"
+        return "Okay!"
+    if norm.startswith("hello") or norm.startswith("helo"):
+        return "Hello"
+    if norm.startswith("hey"):
+        return "Hey"
+    return "Hi"
 
 
 def _build_fallback_reply(history, message, user_name):
