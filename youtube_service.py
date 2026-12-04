@@ -162,8 +162,41 @@ _FOLLOWUP_PHRASES = (
 )
 
 
+_BLOCKED_TOPICS = (
+    "hack", "hacking", "hacker", "crack", "cracking", "phishing", "keylogger",
+    "malware", "ransomware", "ddos", "spyware", "steal", "someone s password",
+    "someones password", "find password", "get password", "wifi password"
+)
+
+_REFUSAL_PHRASES = (
+    "i am sorry", "i'm sorry", "sorry,", "can't help with that", "cannot help with that",
+    "cannot assist", "dataset is unavailable", "data set is unavailable",
+    "not available in my", "unable to help", "unable to assist"
+)
+
+
 def _norm_plain(text):
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", str(text or "").lower())).strip()
+
+
+def is_blocked_topic(text):
+    norm = _norm_plain(text)
+    if not norm:
+        return False
+    for bad in _BLOCKED_TOPICS:
+        if " " in bad:
+            if bad in norm:
+                return True
+        elif re.search(rf"\b{re.escape(bad)}\b", norm):
+            return True
+    return False
+
+
+def is_refusal_reply(text):
+    lower = str(text or "").strip().lower()
+    if not lower:
+        return False
+    return any(p in lower for p in _REFUSAL_PHRASES)
 
 
 def _has_academic_signal(text):
@@ -201,6 +234,8 @@ def _is_generic_greeting(text):
 
 
 def is_academic_video_query(query="", subject="", code_language="", topic_hint=""):
+    if is_blocked_topic(query):
+        return False
     if str(code_language or "").strip():
         return True
     if str(subject or "").strip() and str(subject).strip().lower() != "general":
@@ -210,7 +245,7 @@ def is_academic_video_query(query="", subject="", code_language="", topic_hint="
     if _is_generic_greeting(query):
         return False
     norm_q = _norm_plain(query)
-    if topic_hint and _has_academic_signal(topic_hint):
+    if topic_hint and _has_academic_signal(topic_hint) and not is_blocked_topic(topic_hint):
         if any(p in norm_q for p in _FOLLOWUP_PHRASES) or len(norm_q.split()) <= 5:
             return True
     return False

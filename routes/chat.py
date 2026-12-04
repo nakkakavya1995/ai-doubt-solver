@@ -10,6 +10,8 @@ from youtube_service import (
     _is_generic_greeting,
     find_youtube_video,
     is_academic_video_query,
+    is_blocked_topic,
+    is_refusal_reply,
 )
 
 chat_bp = Blueprint("chat", __name__)
@@ -124,6 +126,17 @@ def generate_dashboard_chat_reply(history, new_message, user_name="Student"):
     if _is_generic_greeting(new_message) and not _has_academic_signal(new_message):
         return _build_casual_greeting_reply(new_message, user_name)
 
+    prior_student_topic = next(
+        (
+            m.get("text", "")
+            for m in reversed(history or [])
+            if m.get("sender") == "student" and m.get("text") and is_academic_video_query(query=m.get("text"))
+        ),
+        ""
+    )
+    if is_blocked_topic(new_message) or not is_academic_video_query(query=new_message, topic_hint=prior_student_topic):
+        return "I am sorry, the dataset is unavailable for general or non-academic questions. Please ask a subject-related academic question."
+
     api_key, model, _ = get_grok_config()
     if api_key:
         try:
@@ -133,9 +146,10 @@ def generate_dashboard_chat_reply(history, new_message, user_name="Student"):
                 "Content-Type": "application/json"
             }
             system_msg = (
-                "You are a helpful AI assistant in the student's dashboard. "
-                "For casual conversation or greetings, reply briefly and naturally in 1-2 short sentences without listing subjects or giving long introductions. "
-                "For academic or coding questions, maintain a continuous context-aware conversation across turns, explain concepts clearly step-by-step, and use $...$ or $$...$$ for math formulas."
+                "You are an AI Academic Tutor inside the student's dashboard. "
+                "Only answer academic and educational subject questions (math, science, computer science, humanities). "
+                "If a prompt is unsafe or non-academic, reply only with: 'I am sorry, the dataset is unavailable for that request.' "
+                "For valid academic questions, maintain a continuous context-aware conversation across turns, explain concepts clearly step-by-step, and use $...$ or $$...$$ for math formulas."
             )
             messages_payload = [{"role": "system", "content": system_msg}]
             for item in history[-16:]:
@@ -336,10 +350,12 @@ def send_dashboard_chat():
         ),
         ""
     )
-    youtube_video = find_youtube_video(
-        query=message,
-        topic_hint=prior_student_topic
-    )
+    youtube_video = None
+    if not is_refusal_reply(ai_text) and not is_blocked_topic(message):
+        youtube_video = find_youtube_video(
+            query=message,
+            topic_hint=prior_student_topic
+        )
     ai_ts = datetime.utcnow().isoformat() + "Z"
     ai_msg = {
         "id": f"c-{uuid.uuid4().hex[:8]}",
