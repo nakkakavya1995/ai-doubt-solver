@@ -206,3 +206,68 @@
   color: var(--brand);
   text-transform: uppercase;
 }
+
+@media (max-width: 900px) {
+  .dashboard-panel-padded {
+    padding: 1.25rem;
+    margin-top: 1.25rem;
+  }
+  .dashboard-section-header {
+    gap: 1rem;
+    margin-bottom: 1.15rem;
+    padding-bottom: 1rem;
+  }
+  .dashboard-section-header > .flex-row {
+    width: 100%;
+  }
+  .dashboard-section-header .flex-col {
+    width: 100%;
+  }
+  .dashboard-topic-select,
+  .dashboard-diff-select {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+  .dashboard-btn-generate {
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-hero {
+    padding: 1.4rem 1.15rem;
+  }
+  .dashboard-hero-title {
+    font-size: 1.5rem;
+  }
+  .dashboard-hero-desc {
+    font-size: 0.95rem;
+  }
+  .dashboard-hero-actions,
+  .dashboard-hero-btn-primary,
+  .dashboard-hero-btn-quiz {
+    width: 100%;
+  }
+  .dashboard-coding-card {
+    padding: 1.35rem;
+  }
+  .dashboard-coding-title {
+    font-size: 1.18rem;
+  }
+  .dashboard-coding-desc {
+    font-size: 0.96rem;
+  }
+  .dashboard-coding-btn {
+    width: 100%;
+  }
+  .dashboard-section-title {
+    font-size: 1.35rem;
+  }
+  .dashboard-section-desc {
+    font-size: 0.95rem;
+  }
+  .dashboard-practice-empty {
+    padding: 1.75rem 1rem;
+  }
+}

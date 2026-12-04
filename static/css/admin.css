@@ -259,3 +259,52 @@
   align-items: center;
   gap: 0.6rem;
 }
+
+@media (max-width: 900px) {
+  .admin-section-padded {
+    padding: 1.25rem;
+  }
+  .admin-panel-header,
+  .admin-form-card,
+  .admin-filter-bar {
+    padding: 1rem 1.15rem;
+  }
+  .admin-header-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .admin-search-input,
+  .admin-role-select {
+    max-width: 100%;
+    width: 100%;
+  }
+  .admin-user-count {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .admin-title {
+    font-size: 1.55rem;
+  }
+  .admin-grid-form,
+  .admin-subjects-grid {
+    grid-template-columns: 1fr;
+  }
+  .admin-add-subject-form {
+    flex-direction: column;
+  }
+  .admin-input-subject-name,
+  .admin-input-subject-desc,
+  .admin-btn-add-subject {
+    min-width: 0;
+    width: 100%;
+  }
+  .admin-modal-actions {
+    flex-direction: column-reverse;
+  }
+  .admin-modal-actions .btn {
+    width: 100%;
+  }
+}
