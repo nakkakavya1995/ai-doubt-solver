@@ -114,9 +114,106 @@ def _clean_search_phrase(text, max_words=10):
     return " ".join(words[:max_words])
 
 
+_CHITCHAT_EXACT = {
+    "hi", "hii", "hiii", "hello", "helo", "hey", "heyy", "hola", "namaste", "yo", "sup",
+    "hi there", "hello there", "hey there", "hi ai", "hello ai", "hey ai",
+    "hi tutor", "hello tutor", "good morning", "good afternoon", "good evening", "good night",
+    "how are you", "how r u", "how are u", "whats up", "what is up", "how do you do",
+    "who are you", "what are you", "what is your name", "what can you do", "help",
+    "ok", "okay", "k", "kk", "alright", "fine", "sure", "yes", "yeah", "yep", "no", "nope",
+    "thanks", "thank you", "thank u", "thx", "ty", "thankyou", "welcome", "you are welcome",
+    "bye", "goodbye", "good bye", "see you", "see ya", "take care",
+    "cool", "great", "nice", "awesome", "good", "got it", "understood", "noted"
+}
+
+_ACADEMIC_KEYWORDS = (
+    "math", "mathematics", "algebra", "geometry", "trigonometry", "calculus", "equation",
+    "formula", "theorem", "proof", "limit", "derivative", "integral", "integration",
+    "differentiation", "matrix", "matrices", "vector", "probability", "statistics",
+    "polynomial", "quadratic", "linear", "logarithm", "exponent", "fraction", "percent",
+    "percentage", "ratio", "pythagoras", "pythagorean", "factorial", "permutation",
+    "combination", "sine", "cosine", "tangent", "angle", "triangle", "circle", "graph",
+    "physics", "force", "newton", "gravity", "motion", "velocity", "acceleration",
+    "momentum", "energy", "kinetic", "potential", "work", "power", "pressure", "optics",
+    "lens", "mirror", "wave", "frequency", "electricity", "circuit", "ohm", "voltage",
+    "current", "resistance", "magnet", "magnetic", "thermodynamics", "entropy", "quantum",
+    "chemistry", "atom", "atomic", "molecule", "compound", "element", "periodic", "bond",
+    "ionic", "covalent", "acid", "base", "ph", "salt", "reaction", "mole", "molarity",
+    "oxidation", "reduction", "redox", "organic", "inorganic", "hydrocarbon", "valency",
+    "biology", "cell", "mitosis", "meiosis", "dna", "rna", "gene", "genetics", "enzyme",
+    "photosynthesis", "respiration", "evolution", "ecosystem", "organ", "nervous", "blood",
+    "computer", "programming", "code", "coding", "python", "java", "javascript", "cpp",
+    "c++", "sql", "html", "css", "algorithm", "algorithms", "data structure", "array",
+    "linked list", "tree", "stack", "queue", "sorting", "binary search", "recursion",
+    "loop", "function", "variable", "class", "object", "oop", "inheritance", "database",
+    "api", "debug", "bug", "syntax", "compile", "complexity", "big o", "os", "network",
+    "english", "grammar", "tense", "verb", "noun", "adjective", "essay", "literature",
+    "metaphor", "simile", "comprehension", "vocabulary", "punctuation", "clause",
+    "science", "history", "geography", "economics", "commerce", "accounting", "syllabus",
+    "exam", "homework", "assignment", "study", "concept", "theory", "solve", "calculate",
+    "derive", "prove", "definition", "define", "diagram", "example"
+)
+
+_FOLLOWUP_PHRASES = (
+    "why", "how", "explain more", "tell me more", "more details", "give example",
+    "give an example", "show example", "step by step", "simplify", "clarify",
+    "what next", "continue", "another example", "explain again", "did not understand",
+    "didn't understand", "not clear"
+)
+
+
+def _norm_plain(text):
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", str(text or "").lower())).strip()
+
+
+def _has_academic_signal(text):
+    raw = str(text or "").strip()
+    if not raw:
+        return False
+    lower = raw.lower()
+    norm = _norm_plain(raw)
+    for kw in _ACADEMIC_KEYWORDS:
+        if " " in kw:
+            if kw in norm:
+                return True
+        elif re.search(rf"\b{re.escape(kw)}\b", norm):
+            return True
+    if re.search(r"[0-9]\s*[+\-*/=^]\s*[0-9a-zA-Z]|[a-zA-Z]\s*[+\-*/=^]\s*[a-zA-Z0-9]", raw):
+        return True
+    if re.search(r"\$.*\$|\\(frac|lim|int|sum|sqrt|sin|cos|tan)\b", raw):
+        return True
+    if re.search(r"\b(def|for|while|if|elif|return|import|select|print|class|void|int)\b", lower) and any(ch in raw for ch in ("(", ")", "{", "}", ":", ";", "=")):
+        return True
+    return False
+
+
 def _is_generic_greeting(text):
-    norm = re.sub(r"[^a-z\s]", "", str(text or "").lower()).strip()
-    return norm in {"hi", "hello", "hey", "hi there", "hello there", "good morning", "good evening", "good afternoon", "thanks", "thank you"}
+    norm = _norm_plain(text)
+    if not norm:
+        return True
+    if norm in _CHITCHAT_EXACT:
+        return True
+    stripped = re.sub(r"\b(please|pls|plz|dear|sir|mam|maam|bro|friend|bot|ai|tutor)\b", "", norm)
+    stripped = re.sub(r"\s+", " ", stripped).strip()
+    if not stripped or stripped in _CHITCHAT_EXACT:
+        return True
+    return False
+
+
+def is_academic_video_query(query="", subject="", code_language="", topic_hint=""):
+    if str(code_language or "").strip():
+        return True
+    if str(subject or "").strip() and str(subject).strip().lower() != "general":
+        return True
+    if _has_academic_signal(query):
+        return True
+    if _is_generic_greeting(query):
+        return False
+    norm_q = _norm_plain(query)
+    if topic_hint and _has_academic_signal(topic_hint):
+        if any(p in norm_q for p in _FOLLOWUP_PHRASES) or len(norm_q.split()) <= 5:
+            return True
+    return False
 
 
 def _build_youtube_search_query(query="", subject="", code_language="", topic_hint=""):
@@ -125,10 +222,10 @@ def _build_youtube_search_query(query="", subject="", code_language="", topic_hi
     lang = _clean_search_phrase(code_language, max_words=2)
     subj = _clean_search_phrase(subject, max_words=3)
 
-    if _is_generic_greeting(q_phrase):
-        base = hint_phrase if (hint_phrase and not _is_generic_greeting(hint_phrase)) else "effective study habits learning techniques"
-    elif q_phrase.lower().startswith("solve question from uploaded") or q_phrase.lower().startswith("problem statement from"):
+    if q_phrase.lower().startswith("solve question from uploaded") or q_phrase.lower().startswith("problem statement from"):
         base = hint_phrase or subj or "academic problem solving"
+    elif _has_academic_signal(hint_phrase) and not _has_academic_signal(q_phrase):
+        base = f"{hint_phrase} {q_phrase}".strip()
     elif len(q_phrase.split()) < 3 and hint_phrase:
         base = f"{q_phrase} {hint_phrase}"
     else:
@@ -244,6 +341,10 @@ def _fallback_video(search_query, subject=""):
 
 
 def find_youtube_video(query="", subject="", code_language="", topic_hint=""):
+    if not is_academic_video_query(
+        query=query, subject=subject, code_language=code_language, topic_hint=topic_hint
+    ):
+        return None
     search_query = _build_youtube_search_query(
         query=query, subject=subject, code_language=code_language, topic_hint=topic_hint
     )
