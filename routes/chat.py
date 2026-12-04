@@ -4,7 +4,7 @@ from datetime import datetime
 from flask import Blueprint, request, jsonify, redirect
 from db import raw_db, SafeCollection, clean_doc
 from grok_service import get_grok_config, get_endpoint_and_model
-from general_chat_dataset import get_default_non_academic_reply, match_general_chat_reply
+from general_chat_dataset import match_general_chat_reply
 from routes.auth_helpers import require_authenticated_user
 from youtube_service import (
     _has_academic_signal,
@@ -98,8 +98,12 @@ def _build_casual_greeting_reply(message, user_name="Student"):
 def _build_fallback_reply(history, message, user_name):
     msg_lower = message.lower().strip()
     prior_user_msgs = [m.get("text", "") for m in history if m.get("sender") == "student"]
+    if is_blocked_topic(message):
+        return "I'm sorry, I cannot help with that."
     if _is_generic_greeting(message) and not _has_academic_signal(message):
         return _build_casual_greeting_reply(message, user_name)
+    if not _has_academic_signal(message):
+        return "I'm doing great and ready to chat! Ask me anything on your mind."
     context_note = ""
     if prior_user_msgs:
         last_topic = prior_user_msgs[-1][:60]
@@ -112,19 +116,11 @@ def _build_fallback_reply(history, message, user_name):
 
 
 def generate_dashboard_chat_reply(history, new_message, user_name="Student"):
+    if is_blocked_topic(new_message):
+        return "I'm sorry, I cannot help with that."
+
     if _is_generic_greeting(new_message) and not _has_academic_signal(new_message):
         return _build_casual_greeting_reply(new_message, user_name)
-
-    prior_student_topic = next(
-        (
-            m.get("text", "")
-            for m in reversed(history or [])
-            if m.get("sender") == "student" and m.get("text") and is_academic_video_query(query=m.get("text"))
-        ),
-        ""
-    )
-    if is_blocked_topic(new_message) or not is_academic_video_query(query=new_message, topic_hint=prior_student_topic):
-        return get_default_non_academic_reply()
 
     api_key, model, _ = get_grok_config()
     if api_key:
@@ -135,10 +131,10 @@ def generate_dashboard_chat_reply(history, new_message, user_name="Student"):
                 "Content-Type": "application/json"
             }
             system_msg = (
-                "You are an AI Academic Tutor inside the student's dashboard. "
-                "Only answer academic and educational subject questions (math, science, computer science, humanities). "
-                "If a prompt is unsafe or non-academic, reply only with: 'I am sorry, the dataset is unavailable for that request.' "
-                "For valid academic questions, maintain a continuous context-aware conversation across turns, explain concepts clearly step-by-step, and use $...$ or $$...$$ for math formulas."
+                "You are a friendly, helpful AI assistant in the student's dashboard. "
+                "For general or casual questions, reply naturally and concisely in 1-2 friendly sentences without saying dataset unavailable or listing academic subjects. "
+                "If a request asks for passwords, hacking, or harmful actions, refuse politely by saying 'I am sorry, I cannot help with that.' "
+                "For academic, coding, math, or science questions, maintain a continuous context-aware conversation across turns, explain concepts clearly step-by-step, and use $...$ or $$...$$ for math formulas."
             )
             messages_payload = [{"role": "system", "content": system_msg}]
             for item in history[-16:]:

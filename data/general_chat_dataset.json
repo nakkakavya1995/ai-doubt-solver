@@ -82,6 +82,40 @@
       "include_youtube": false
     },
     {
+      "tag": "activity",
+      "patterns": [
+        "what are you doing",
+        "what are u doing",
+        "what r u doing",
+        "what r you doing",
+        "wyd",
+        "what is going on",
+        "whats going on",
+        "are you busy",
+        "are you free",
+        "what are you up to"
+      ],
+      "response": "Just here chatting with you! What's on your mind?",
+      "include_youtube": false
+    },
+    {
+      "tag": "small_talk",
+      "patterns": [
+        "can we talk",
+        "talk to me",
+        "i am bored",
+        "im bored",
+        "how is your day",
+        "hows your day",
+        "where are you from",
+        "where do you live",
+        "do you sleep",
+        "do you eat"
+      ],
+      "response": "Sure, I'm happy to chat anytime! How is your day going?",
+      "include_youtube": false
+    },
+    {
       "tag": "capabilities",
       "patterns": [
         "what can you do",
