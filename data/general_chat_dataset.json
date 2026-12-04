@@ -1,0 +1,136 @@
+{
+  "dataset_name": "General and Non-Academic Conversation Dataset",
+  "default_non_academic_reply": "I am sorry, the dataset is unavailable for general or non-academic questions. Please ask a subject-related academic question.",
+  "intents": [
+    {
+      "tag": "greet_hi",
+      "patterns": ["hi", "hii", "hiii", "hi there", "hi ai", "hi tutor", "hola", "namaste", "yo", "sup"],
+      "response": "Hi",
+      "include_youtube": false
+    },
+    {
+      "tag": "greet_hello",
+      "patterns": ["hello", "helo", "hello there", "hello ai", "hello tutor"],
+      "response": "Hello",
+      "include_youtube": false
+    },
+    {
+      "tag": "greet_hey",
+      "patterns": ["hey", "heyy", "hey there", "hey ai", "hey tutor"],
+      "response": "Hey",
+      "include_youtube": false
+    },
+    {
+      "tag": "good_morning",
+      "patterns": ["good morning", "morning"],
+      "response": "Good morning!",
+      "include_youtube": false
+    },
+    {
+      "tag": "good_afternoon",
+      "patterns": ["good afternoon", "afternoon"],
+      "response": "Good afternoon!",
+      "include_youtube": false
+    },
+    {
+      "tag": "good_evening",
+      "patterns": ["good evening", "evening"],
+      "response": "Good evening!",
+      "include_youtube": false
+    },
+    {
+      "tag": "good_night",
+      "patterns": ["good night", "goodnight", "gn"],
+      "response": "Good night!",
+      "include_youtube": false
+    },
+    {
+      "tag": "wellbeing",
+      "patterns": [
+        "how are",
+        "how are u",
+        "how are you",
+        "how r u",
+        "how r you",
+        "how are you doing",
+        "how do you do",
+        "how is it going",
+        "hows it going",
+        "whats up",
+        "what is up",
+        "what s up"
+      ],
+      "response": "I'm doing well, thanks! How are you?",
+      "include_youtube": false
+    },
+    {
+      "tag": "identity",
+      "patterns": [
+        "what are you",
+        "what are u",
+        "who are you",
+        "who r u",
+        "what is your name",
+        "whats your name",
+        "what s your name",
+        "tell me about yourself",
+        "are you a robot",
+        "are you ai",
+        "are you human"
+      ],
+      "response": "I'm an AI assistant here to help you with your studies.",
+      "include_youtube": false
+    },
+    {
+      "tag": "capabilities",
+      "patterns": [
+        "what can you do",
+        "how can you help",
+        "how can you help me",
+        "how do you work",
+        "what do you do",
+        "what is your purpose",
+        "help",
+        "help me"
+      ],
+      "response": "I can help explain academic subjects, coding problems, and doubts step by step.",
+      "include_youtube": false
+    },
+    {
+      "tag": "creator",
+      "patterns": ["who made you", "who created you", "who built you", "who developed you"],
+      "response": "I was built for the AI Doubt Solver platform to assist students.",
+      "include_youtube": false
+    },
+    {
+      "tag": "feeling_good",
+      "patterns": ["i am fine", "im fine", "i m fine", "i am good", "im good", "i m good", "doing good", "doing well", "all good"],
+      "response": "Glad to hear that!",
+      "include_youtube": false
+    },
+    {
+      "tag": "gratitude",
+      "patterns": ["thanks", "thank you", "thank u", "thx", "ty", "thankyou", "thanks a lot", "many thanks"],
+      "response": "You're welcome!",
+      "include_youtube": false
+    },
+    {
+      "tag": "farewell",
+      "patterns": ["bye", "goodbye", "good bye", "see you", "see ya", "take care", "cya"],
+      "response": "Bye!",
+      "include_youtube": false
+    },
+    {
+      "tag": "acknowledgement",
+      "patterns": ["ok", "okay", "k", "kk", "alright", "fine", "sure", "yes", "yeah", "yep", "no", "nope", "cool", "great", "nice", "awesome", "good", "got it", "understood", "noted"],
+      "response": "Okay!",
+      "include_youtube": false
+    },
+    {
+      "tag": "joke",
+      "patterns": ["tell me a joke", "joke", "make me laugh", "say a joke"],
+      "response": "Why do programmers prefer dark mode? Because light attracts bugs!",
+      "include_youtube": false
+    }
+  ]
+}

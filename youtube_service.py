@@ -2,6 +2,7 @@ import json
 import os
 import re
 import requests
+from general_chat_dataset import match_general_chat_reply
 
 _YT_CACHE = {}
 
@@ -223,6 +224,8 @@ def _has_academic_signal(text):
 def _is_generic_greeting(text):
     norm = _norm_plain(text)
     if not norm:
+        return True
+    if match_general_chat_reply(text) is not None:
         return True
     if norm in _CHITCHAT_EXACT:
         return True

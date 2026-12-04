@@ -4,6 +4,7 @@ from datetime import datetime
 from flask import Blueprint, request, jsonify, redirect
 from db import raw_db, SafeCollection, clean_doc
 from grok_service import get_grok_config, get_endpoint_and_model
+from general_chat_dataset import get_default_non_academic_reply, match_general_chat_reply
 from routes.auth_helpers import require_authenticated_user
 from youtube_service import (
     _has_academic_signal,
@@ -88,21 +89,9 @@ def _normalize_session_messages(messages, student_id="", student_name="", chat_i
 
 
 def _build_casual_greeting_reply(message, user_name="Student"):
-    norm = " ".join(str(message or "").lower().strip().rstrip("!?. ").split())
-    if any(w in norm for w in ("thank", "thx", "ty")):
-        return "You're welcome!"
-    if any(w in norm for w in ("bye", "goodbye", "see ya", "see you", "take care")):
-        return "Bye!"
-    if "how are" in norm or "how r u" in norm or "how do you do" in norm:
-        return "I'm good, thanks! How are you?"
-    if any(g in norm for g in ("good morning", "good afternoon", "good evening", "good night")):
-        return norm.capitalize()
-    if any(w in norm for w in ("ok", "okay", "k", "kk", "alright", "fine", "sure", "got it", "understood", "noted", "cool", "great", "nice", "awesome")):
-        return "Okay!"
-    if norm.startswith("hello") or norm.startswith("helo"):
-        return "Hello"
-    if norm.startswith("hey"):
-        return "Hey"
+    dataset_reply = match_general_chat_reply(message)
+    if dataset_reply:
+        return dataset_reply
     return "Hi"
 
 
@@ -135,7 +124,7 @@ def generate_dashboard_chat_reply(history, new_message, user_name="Student"):
         ""
     )
     if is_blocked_topic(new_message) or not is_academic_video_query(query=new_message, topic_hint=prior_student_topic):
-        return "I am sorry, the dataset is unavailable for general or non-academic questions. Please ask a subject-related academic question."
+        return get_default_non_academic_reply()
 
     api_key, model, _ = get_grok_config()
     if api_key:
