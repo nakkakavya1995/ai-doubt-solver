@@ -5,7 +5,12 @@ from flask import Blueprint, request, jsonify, redirect
 from db import raw_db, SafeCollection, clean_doc
 from grok_service import get_grok_config, get_endpoint_and_model
 from routes.auth_helpers import require_authenticated_user
-from youtube_service import find_youtube_video, is_academic_video_query
+from youtube_service import (
+    _has_academic_signal,
+    _is_generic_greeting,
+    find_youtube_video,
+    is_academic_video_query,
+)
 
 chat_bp = Blueprint("chat", __name__)
 chat_col = SafeCollection(raw_db["dashboard_chats"])
@@ -80,11 +85,27 @@ def _normalize_session_messages(messages, student_id="", student_name="", chat_i
     return normalized
 
 
+def _build_casual_greeting_reply(message, user_name="Student"):
+    first_name = str(user_name or "").strip().split(" ")[0]
+    norm = " ".join(str(message or "").lower().strip().rstrip("!?. ").split())
+    if any(w in norm for w in ("thank", "thx", "ty")):
+        return "You're welcome! Let me know if you need anything else."
+    if any(w in norm for w in ("bye", "goodbye", "see ya", "see you", "take care")):
+        return "Goodbye! Feel free to message anytime."
+    if "how are" in norm or "how r u" in norm or "how do you do" in norm:
+        return "I'm doing well, thanks! How can I help you today?"
+    if any(w in norm for w in ("ok", "okay", "k", "kk", "alright", "fine", "sure", "got it", "understood", "noted", "cool", "great", "nice", "awesome")):
+        return "Got it! Let me know whenever you want to continue."
+    greet = "Hello" if norm.startswith("hello") else ("Hey" if norm.startswith("hey") else "Hi")
+    name_part = f" {first_name}" if first_name and first_name.lower() != "student" else ""
+    return f"{greet}{name_part}! How can I help you today?"
+
+
 def _build_fallback_reply(history, message, user_name):
     msg_lower = message.lower().strip()
     prior_user_msgs = [m.get("text", "") for m in history if m.get("sender") == "student"]
-    if any(g in msg_lower for g in ["hi", "hello", "hey"]):
-        return f"Hello {user_name}! Ask me any academic question in Mathematics, Science, or Coding and we can work through it step by step."
+    if _is_generic_greeting(message) and not _has_academic_signal(message):
+        return _build_casual_greeting_reply(message, user_name)
     context_note = ""
     if prior_user_msgs:
         last_topic = prior_user_msgs[-1][:60]
@@ -97,6 +118,9 @@ def _build_fallback_reply(history, message, user_name):
 
 
 def generate_dashboard_chat_reply(history, new_message, user_name="Student"):
+    if _is_generic_greeting(new_message) and not _has_academic_signal(new_message):
+        return _build_casual_greeting_reply(new_message, user_name)
+
     api_key, model, _ = get_grok_config()
     if api_key:
         try:
@@ -106,10 +130,9 @@ def generate_dashboard_chat_reply(history, new_message, user_name="Student"):
                 "Content-Type": "application/json"
             }
             system_msg = (
-                "You are an interactive AI Academic Tutor inside the student's dashboard. "
-                "Maintain a continuous, context-aware conversation across turns, remember earlier messages, "
-                "explain concepts clearly step-by-step, and use $...$ or $$...$$ for math formulas. "
-                "Keep replies helpful, accurate, and easy to follow."
+                "You are a helpful AI assistant in the student's dashboard. "
+                "For casual conversation or greetings, reply briefly and naturally in 1-2 short sentences without listing subjects or giving long introductions. "
+                "For academic or coding questions, maintain a continuous context-aware conversation across turns, explain concepts clearly step-by-step, and use $...$ or $$...$$ for math formulas."
             )
             messages_payload = [{"role": "system", "content": system_msg}]
             for item in history[-16:]:
